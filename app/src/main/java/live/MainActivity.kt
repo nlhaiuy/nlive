@@ -1,11 +1,13 @@
 package live
 
 import android.app.PictureInPictureParams
+import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.os.Bundle
 import android.view.View
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -13,8 +15,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.repeatOnLifecycle
@@ -49,6 +55,16 @@ class MainActivity : ComponentActivity() {
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         inPip = isInPictureInPictureMode
+    }
+
+    /** 按当前方向在全屏横屏和竖屏之间切换。 */
+    private fun toggleFullscreen() {
+        requestedOrientation =
+            if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+                ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            } else {
+                ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            }
     }
 
     @Composable
@@ -96,6 +112,17 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        // 正在播放时横屏即全屏
+        val full = !inPip && playing.isNotEmpty() &&
+            LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+        LaunchedEffect(full) {
+            val bars = WindowCompat.getInsetsController(window, window.decorView)
+            bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            if (full) bars.hide(WindowInsetsCompat.Type.systemBars())
+            else bars.show(WindowInsetsCompat.Type.systemBars())
+        }
+        BackHandler(enabled = full) { toggleFullscreen() }
+
         fun load(quality: Int) {
             job?.cancel()
             job = scope.launch {
@@ -116,21 +143,22 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        Column(if (inPip) Modifier.fillMaxSize() else Modifier.fillMaxSize().safeDrawingPadding()) {
+        Column(if (inPip || full) Modifier.fillMaxSize() else Modifier.fillMaxSize().safeDrawingPadding()) {
             AndroidView(
                 factory = {
                     PlayerView(it).apply {
                         this.player = player.exo
                         overlayFrameLayout?.addView(danmakuView)
+                        setFullscreenButtonClickListener { toggleFullscreen() }
                     }
                 },
                 update = {
                     it.useController = !inPip
                     danmakuView.visibility = if (inPip) View.GONE else View.VISIBLE
                 },
-                modifier = if (inPip) Modifier.fillMaxSize() else Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+                modifier = if (inPip || full) Modifier.fillMaxSize() else Modifier.fillMaxWidth().aspectRatio(16f / 9f)
             )
-            if (!inPip) Column(Modifier.padding(16.dp)) {
+            if (!inPip && !full) Column(Modifier.padding(16.dp)) {
                 OutlinedTextField(
                     value = room,
                     onValueChange = { room = it.filter(Char::isDigit) },
