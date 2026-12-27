@@ -1,0 +1,123 @@
+package live
+
+import android.app.PictureInPictureParams
+import android.content.res.Configuration
+import android.os.Bundle
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.media3.ui.PlayerView
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import live.platform.Bilibili
+import live.platform.PlayInfo
+import live.player.LivePlayer
+
+class MainActivity : ComponentActivity() {
+    private var inPip by mutableStateOf(false)
+    private var watching = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        setContent { MaterialTheme(colorScheme = darkColorScheme()) { Surface(Modifier.fillMaxSize()) { Screen() } } }
+    }
+
+    /** 按主页键时进入小窗。 */
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (watching) enterPictureInPictureMode(PictureInPictureParams.Builder().build())
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        inPip = isInPictureInPictureMode
+    }
+
+    @Composable
+    private fun Screen() {
+        val prefs = remember { getSharedPreferences("live", MODE_PRIVATE) }
+        val scope = rememberCoroutineScope()
+        var room by remember { mutableStateOf(prefs.getString("room", "") ?: "") }
+        var info by remember { mutableStateOf<PlayInfo?>(null) }
+        var message by remember { mutableStateOf("") }
+        var job by remember { mutableStateOf<Job?>(null) }
+        val player = remember {
+            LivePlayer(this) { message = "所有线路都失败了，请重试" }
+        }
+
+        DisposableEffect(Unit) {
+            val observer = LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_STOP) player.exo.pause()
+                if (event == Lifecycle.Event.ON_START) player.resume()
+            }
+            lifecycle.addObserver(observer)
+            onDispose {
+                lifecycle.removeObserver(observer)
+                player.exo.release()
+            }
+        }
+
+        fun load(quality: Int) {
+            job?.cancel()
+            job = scope.launch {
+                message = "加载中…"
+                try {
+                    val result = Bilibili.play(room, quality)
+                    info = result
+                    watching = true
+                    player.play(result.lines)
+                    prefs.edit().putString("room", room).putInt("quality", quality).apply()
+                    message = ""
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    message = e.message ?: "加载失败"
+                }
+            }
+        }
+
+        Column(if (inPip) Modifier.fillMaxSize() else Modifier.fillMaxSize().safeDrawingPadding()) {
+            AndroidView(
+                factory = { PlayerView(it).apply { this.player = player.exo } },
+                update = { it.useController = !inPip },
+                modifier = if (inPip) Modifier.fillMaxSize() else Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+            )
+            if (!inPip) Column(Modifier.padding(16.dp)) {
+                OutlinedTextField(
+                    value = room,
+                    onValueChange = { room = it.filter(Char::isDigit) },
+                    label = { Text("B站房间号") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Button(
+                    onClick = { load(prefs.getInt("quality", 10000)) },
+                    enabled = room.isNotEmpty()
+                ) { Text("播放") }
+                Row(Modifier.horizontalScroll(rememberScrollState())) {
+                    info?.qualities?.forEach { q ->
+                        FilterChip(
+                            selected = q.id == info?.current,
+                            onClick = { load(q.id) },
+                            label = { Text(q.name) },
+                            modifier = Modifier.padding(end = 8.dp)
+                        )
+                    }
+                }
+                Text(message)
+            }
+        }
+    }
+}
