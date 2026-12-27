@@ -3,6 +3,7 @@ package live
 import android.app.PictureInPictureParams
 import android.content.res.Configuration
 import android.os.Bundle
+import android.view.View
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -16,6 +17,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.retryWhen
+import live.danmaku.DanmakuView
 import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -57,6 +62,24 @@ class MainActivity : ComponentActivity() {
             LivePlayer(this) { message = "所有线路都失败了，请重试" }
         }
 
+        val danmakuView = remember { DanmakuView(this) }
+        var playing by remember { mutableStateOf("") }
+        var danmakuOn by remember { mutableStateOf(prefs.getBoolean("danmaku", true)) }
+
+        LaunchedEffect(playing, danmakuOn) {
+            danmakuView.clear()
+            if (playing.isEmpty() || !danmakuOn) return@LaunchedEffect
+            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                Bilibili.danmaku(playing)
+                    .retryWhen { _, _ ->
+                        danmakuView.add("弹幕重连中…")
+                        delay(5000)
+                        true
+                    }
+                    .collect { if (!inPip) danmakuView.add(it.text) }
+            }
+        }
+
         DisposableEffect(Unit) {
             val observer = LifecycleEventObserver { _, event ->
                 if (event == Lifecycle.Event.ON_STOP) player.exo.pause()
@@ -77,6 +100,7 @@ class MainActivity : ComponentActivity() {
                     val result = Bilibili.play(room, quality)
                     info = result
                     watching = true
+                    playing = room
                     player.play(result.lines)
                     prefs.edit().putString("room", room).putInt("quality", quality).apply()
                     message = ""
@@ -90,8 +114,16 @@ class MainActivity : ComponentActivity() {
 
         Column(if (inPip) Modifier.fillMaxSize() else Modifier.fillMaxSize().safeDrawingPadding()) {
             AndroidView(
-                factory = { PlayerView(it).apply { this.player = player.exo } },
-                update = { it.useController = !inPip },
+                factory = {
+                    PlayerView(it).apply {
+                        this.player = player.exo
+                        overlayFrameLayout?.addView(danmakuView)
+                    }
+                },
+                update = {
+                    it.useController = !inPip
+                    danmakuView.visibility = if (inPip) View.GONE else View.VISIBLE
+                },
                 modifier = if (inPip) Modifier.fillMaxSize() else Modifier.fillMaxWidth().aspectRatio(16f / 9f)
             )
             if (!inPip) Column(Modifier.padding(16.dp)) {
@@ -102,10 +134,21 @@ class MainActivity : ComponentActivity() {
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                Button(
-                    onClick = { load(prefs.getInt("quality", 10000)) },
-                    enabled = room.isNotEmpty()
-                ) { Text("播放") }
+                Row {
+                    Button(
+                        onClick = { load(prefs.getInt("quality", 10000)) },
+                        enabled = room.isNotEmpty()
+                    ) { Text("播放") }
+                    Spacer(Modifier.width(12.dp))
+                    FilterChip(
+                        selected = danmakuOn,
+                        onClick = {
+                            danmakuOn = !danmakuOn
+                            prefs.edit().putBoolean("danmaku", danmakuOn).apply()
+                        },
+                        label = { Text("弹幕") }
+                    )
+                }
                 Row(Modifier.horizontalScroll(rememberScrollState())) {
                     info?.qualities?.forEach { q ->
                         FilterChip(

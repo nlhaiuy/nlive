@@ -1,6 +1,7 @@
 package live.platform
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -12,18 +13,20 @@ object Bilibili : LivePlatform {
     override val name = "哔哩哔哩"
 
     private const val API = "https://api.live.bilibili.com"
-    private val headers = mapOf(
+    internal val headers = mapOf(
         "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0 Safari/537.36",
         "Referer" to "https://live.bilibili.com/"
     )
 
+    override fun danmaku(roomId: String) = bilibiliDanmaku(roomId).flowOn(Dispatchers.IO)
+
     override suspend fun play(roomId: String, quality: Int): PlayInfo = withContext(Dispatchers.IO) {
         // 短号先换成真实房间号
-        val room = get("$API/room/v1/Room/room_init?id=$roomId")
+        val room = get("/room/v1/Room/room_init?id=$roomId")
         check(room.getInt("live_status") == 1) { "主播未开播" }
 
         val data = get(
-            "$API/xlive/web-room/v2/index/getRoomPlayInfo?room_id=${room.getLong("room_id")}" +
+            "/xlive/web-room/v2/index/getRoomPlayInfo?room_id=${room.getLong("room_id")}" +
                 "&protocol=0,1&format=0,1,2&codec=0&qn=$quality&platform=web"
         )
         val playurl = data.getJSONObject("playurl_info").getJSONObject("playurl")
@@ -51,15 +54,18 @@ object Bilibili : LivePlatform {
         )
     }
 
-    private fun get(url: String): JSONObject {
+    /** path 可以是完整地址，也可以是直播接口的相对路径。 */
+    internal fun get(path: String, cookie: String? = null, allow: Int = 0): JSONObject {
+        val url = if (path.startsWith("http")) path else API + path
         val conn = URL(url).openConnection() as HttpURLConnection
         try {
             conn.connectTimeout = 8000
             conn.readTimeout = 8000
             headers.forEach { (k, v) -> conn.setRequestProperty(k, v) }
+            cookie?.let { conn.setRequestProperty("Cookie", it) }
             check(conn.responseCode == 200) { "请求失败 ${conn.responseCode}" }
             val json = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
-            check(json.getInt("code") == 0) { json.optString("message", "接口错误") }
+            check(json.getInt("code") in listOf(0, allow)) { json.optString("message", "接口错误") }
             return json.getJSONObject("data")
         } finally {
             conn.disconnect()
