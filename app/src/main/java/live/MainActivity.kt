@@ -28,6 +28,7 @@ import kotlinx.coroutines.launch
 import live.platform.Bilibili
 import live.platform.PlayInfo
 import live.player.LivePlayer
+import live.update.UpdateState
 
 class MainActivity : ComponentActivity() {
     private var inPip by mutableStateOf(false)
@@ -79,6 +80,9 @@ class MainActivity : ComponentActivity() {
                     .collect { if (!inPip) danmakuView.add(it.text) }
             }
         }
+
+        val updates = remember { UpdateState(this) { watching } }
+        LaunchedEffect(Unit) { updates.checkOnLaunch() }
 
         DisposableEffect(Unit) {
             val observer = LifecycleEventObserver { _, event ->
@@ -160,6 +164,13 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 Text(message)
+                updates.release?.let {
+                    TextButton(
+                        onClick = { scope.launch { updates.update() } },
+                        enabled = !updates.busy
+                    ) { Text("发现新版本 v${it.code}，点击更新") }
+                }
+                Text(updates.status)
             }
         }
     }

@@ -4,7 +4,7 @@ on:
     branches: [main]
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -39,7 +39,11 @@ jobs:
             --ks-pass env:KS_PASS --key-pass env:KS_PASS \
             --out LiveHub.apk app/build/outputs/apk/release/app-release-unsigned.apk
           rm "$ks"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: LiveHub
-          path: LiveHub.apk
+      - name: Publish release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          code=$((100 + GITHUB_RUN_NUMBER))
+          gh release create "v$code" LiveHub.apk --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "LiveHub v$code" --notes "自动打包"
