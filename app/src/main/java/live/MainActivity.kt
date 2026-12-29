@@ -27,12 +27,14 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.retryWhen
 import live.danmaku.DanmakuView
+import live.data.Follows
 import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import live.platform.Bilibili
 import live.platform.PlayInfo
+import live.ui.FollowList
 import live.player.LivePlayer
 import live.update.UpdateState
 
@@ -79,6 +81,9 @@ class MainActivity : ComponentActivity() {
             LivePlayer(this) { message = "所有线路都失败了，请重试" }
         }
 
+        val followStore = remember { Follows(this) }
+        var follows by remember { mutableStateOf(followStore.load()) }
+        var refresh by remember { mutableIntStateOf(0) }
         val danmakuView = remember { DanmakuView(this) }
         var playing by remember { mutableStateOf("") }
         var danmakuOn by remember { mutableStateOf(prefs.getBoolean("danmaku", true)) }
@@ -103,7 +108,10 @@ class MainActivity : ComponentActivity() {
         DisposableEffect(Unit) {
             val observer = LifecycleEventObserver { _, event ->
                 if (event == Lifecycle.Event.ON_STOP) player.exo.pause()
-                if (event == Lifecycle.Event.ON_START) player.resume()
+                if (event == Lifecycle.Event.ON_START) {
+                    player.resume()
+                    refresh++ // 回到前台时刷新开播状态
+                }
             }
             lifecycle.addObserver(observer)
             onDispose {
@@ -180,6 +188,13 @@ class MainActivity : ComponentActivity() {
                         },
                         label = { Text("弹幕") }
                     )
+                    Spacer(Modifier.width(8.dp))
+                    FilterChip(
+                        selected = room in follows,
+                        onClick = { follows = followStore.toggle(room) },
+                        enabled = room.isNotEmpty(),
+                        label = { Text(if (room in follows) "已关注" else "关注") }
+                    )
                 }
                 Row(Modifier.horizontalScroll(rememberScrollState())) {
                     info?.qualities?.forEach { q ->
@@ -199,6 +214,17 @@ class MainActivity : ComponentActivity() {
                     ) { Text("发现新版本 v${it.code}，点击更新") }
                 }
                 Text(updates.status)
+                FollowList(
+                    platform = Bilibili,
+                    ids = follows,
+                    refreshKey = refresh,
+                    onOpen = {
+                        room = it
+                        load(prefs.getInt("quality", 10000))
+                    },
+                    onRemove = { follows = followStore.toggle(it) },
+                    modifier = Modifier.weight(1f)
+                )
             }
         }
     }

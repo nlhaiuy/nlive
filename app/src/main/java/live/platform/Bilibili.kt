@@ -20,6 +20,14 @@ object Bilibili : LivePlatform {
 
     override fun danmaku(roomId: String) = bilibiliDanmaku(roomId).flowOn(Dispatchers.IO)
 
+    override suspend fun room(roomId: String): Room = withContext(Dispatchers.IO) {
+        val init = get("/room/v1/Room/room_init?id=$roomId")
+        val info = get("/room/v1/Room/get_info?room_id=${init.getLong("room_id")}")
+        val anchor = get("/live_user/v1/Master/info?uid=${init.getLong("uid")}")
+            .getJSONObject("info").getString("uname")
+        Room(roomId, anchor, info.getString("title"), init.getInt("live_status") == 1)
+    }
+
     override suspend fun play(roomId: String, quality: Int): PlayInfo = withContext(Dispatchers.IO) {
         // 短号先换成真实房间号
         val room = get("/room/v1/Room/room_init?id=$roomId")

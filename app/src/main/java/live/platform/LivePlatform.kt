@@ -17,9 +17,17 @@ data class PlayInfo(
     val lines: List<Stream>
 )
 
+data class Room(
+    val id: String,
+    val anchor: String,
+    val title: String,
+    val isLive: Boolean
+)
+
 /** 每个平台实现一次。列表、搜索在后续版本加入。 */
 interface LivePlatform {
     val name: String
     suspend fun play(roomId: String, quality: Int = 10000): PlayInfo
+    suspend fun room(roomId: String): Room
     fun danmaku(roomId: String): Flow<Danmaku>
 }
