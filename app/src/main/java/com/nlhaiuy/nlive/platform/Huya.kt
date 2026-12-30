@@ -23,20 +23,39 @@ object Huya : LivePlatform {
         JSONObject(fetch("https://mp.huya.com/cache.php?m=Live&do=profileRoom&roomid=$roomId"))
             .optJSONObject("data") ?: error("房间不存在")
 
-    override suspend fun recommend(): List<Room> = withContext(Dispatchers.IO) {
-        JSONObject(fetch("https://www.huya.com/cache.php?m=LiveList&do=getLiveListByPage&tagAll=0&page=1"))
+    private fun list(query: String): List<Room> =
+        JSONObject(fetch("https://www.huya.com/cache.php?m=LiveList&do=getLiveListByPage&tagAll=0$query"))
             .getJSONObject("data").optJSONArray("datas").objects()
             .map {
                 val title = it.optString("introduction").ifEmpty { it.optString("roomName") }
                 Room(it.getString("profileRoom"), it.getString("nick"), title, true, it.optString("screenshot"))
             }
+
+    override suspend fun recommend(page: Int): List<Room> = withContext(Dispatchers.IO) { list("&page=$page") }
+
+    override suspend fun categories(): List<Category> = withContext(Dispatchers.IO) {
+        listOf("1" to "网游", "2" to "单机", "8" to "娱乐", "3" to "手游").flatMap { (type, group) ->
+            JSONObject(fetch("https://live.cdn.huya.com/liveconfig/game/bussLive?bussType=$type"))
+                .optJSONArray("data").objects().map {
+                    val raw = it.get("gid")
+                    val gid = when (raw) {
+                        is JSONObject -> raw.optString("value").substringBefore(',')
+                        is Number -> raw.toLong().toString()
+                        else -> raw.toString()
+                    }
+                    Category(gid, it.getString("gameFullName"), group)
+                }
+        }
     }
 
-    override suspend fun search(keyword: String): List<Room> = withContext(Dispatchers.IO) {
+    override suspend fun categoryRooms(category: Category, page: Int): List<Room> =
+        withContext(Dispatchers.IO) { list("&gameId=${category.id}&page=$page") }
+
+    override suspend fun search(keyword: String, page: Int): List<Room> = withContext(Dispatchers.IO) {
         JSONObject(
             fetch(
                 "https://search.cdn.huya.com/?m=Search&do=getSearchContent&q=${encode(keyword)}" +
-                    "&uid=0&v=1&typ=-5&livestate=0&rows=20&start=0"
+                    "&uid=0&v=1&typ=-5&livestate=0&rows=20&start=${(page - 1) * 20}"
             )
         ).getJSONObject("response").getJSONObject("1").optJSONArray("docs").objects()
             .map {

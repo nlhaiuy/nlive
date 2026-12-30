@@ -18,6 +18,10 @@ object Bilibili : LivePlatform {
         "Referer" to "https://live.bilibili.com/"
     )
 
+    /** 登录后的 Cookie，仅用于取播放地址。 */
+    @Volatile
+    var login = ""
+
     override fun danmaku(roomId: String) = bilibiliDanmaku(roomId).flowOn(Dispatchers.IO)
 
     private fun buvid(): String = get("https://api.bilibili.com/x/frontend/finger/spi").getString("b_3")
@@ -44,16 +48,16 @@ object Bilibili : LivePlatform {
         else -> url.replace("http://", "https://")
     }
 
-    override suspend fun recommend(): List<Room> = withContext(Dispatchers.IO) {
+    override suspend fun recommend(page: Int): List<Room> = withContext(Dispatchers.IO) {
         val cookie = "buvid3=${buvid()}"
-        val query = signed("page=1&page_size=30&platform=web&sort=online", cookie)
+        val query = signed("page=$page&page_size=30&platform=web&sort=online", cookie)
         get("/xlive/web-interface/v1/second/getListByArea?$query", cookie).optJSONArray("list").objects()
             .map { Room(it.getString("roomid"), it.getString("uname"), it.getString("title"), true, image(it.optString("cover"))) }
     }
 
-    override suspend fun search(keyword: String): List<Room> = withContext(Dispatchers.IO) {
+    override suspend fun search(keyword: String, page: Int): List<Room> = withContext(Dispatchers.IO) {
         val result = get(
-            "https://api.bilibili.com/x/web-interface/search/type?search_type=live&keyword=${encode(keyword)}",
+            "https://api.bilibili.com/x/web-interface/search/type?search_type=live&keyword=${encode(keyword)}&page=$page",
             "buvid3=${buvid()}"
         ).optJSONObject("result")
         result?.optJSONArray("live_room").objects().map {
@@ -61,6 +65,24 @@ object Bilibili : LivePlatform {
             val cover = it.optString("user_cover").ifEmpty { it.optString("cover") }
             Room(it.getString("roomid"), it.getString("uname"), title, true, image(cover))
         }
+    }
+
+    override suspend fun categories(): List<Category> = withContext(Dispatchers.IO) {
+        org.json.JSONObject(fetch("$API/room/v1/Area/getList?need_entrance=1&parent_id=0"))
+            .optJSONArray("data").objects().flatMap { parent ->
+                parent.optJSONArray("list").objects().map {
+                    Category("${it.getString("parent_id")}:${it.getString("id")}", it.getString("name"), parent.getString("name"))
+                }
+            }
+    }
+
+    override suspend fun categoryRooms(category: Category, page: Int): List<Room> = withContext(Dispatchers.IO) {
+        val cookie = "buvid3=${buvid()}"
+        val parent = category.id.substringBefore(':')
+        val area = category.id.substringAfter(':')
+        val query = signed("area_id=$area&page=$page&parent_area_id=$parent&platform=web&sort_type=", cookie)
+        get("/xlive/web-interface/v1/second/getList?$query", cookie).optJSONArray("list").objects()
+            .map { Room(it.getString("roomid"), it.getString("uname"), it.getString("title"), true, image(it.optString("cover"))) }
     }
 
     override suspend fun room(roomId: String): Room = withContext(Dispatchers.IO) {
@@ -78,7 +100,8 @@ object Bilibili : LivePlatform {
 
         val data = get(
             "/xlive/web-room/v2/index/getRoomPlayInfo?room_id=${room.getLong("room_id")}" +
-                "&protocol=0,1&format=0,1,2&codec=0&qn=${quality ?: 10000}&platform=web"
+                "&protocol=0,1&format=0,1,2&codec=0&qn=${quality ?: 10000}&platform=web",
+            login.ifEmpty { null }
         )
         val playurl = data.getJSONObject("playurl_info").getJSONObject("playurl")
         val names = playurl.getJSONArray("g_qn_desc").objects()

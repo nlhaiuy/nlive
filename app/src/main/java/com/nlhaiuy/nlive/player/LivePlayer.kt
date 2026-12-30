@@ -22,6 +22,15 @@ class LivePlayer(context: Context, onAllFailed: () -> Unit) {
     private var lines = emptyList<Stream>()
     private var index = 0
 
+    val lineCount: Int get() = lines.size
+    var onLine: (Int) -> Unit = {}
+
+    fun select(line: Int) {
+        if (line !in lines.indices) return
+        index = line
+        start()
+    }
+
     init {
         exo.addListener(object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
@@ -42,6 +51,7 @@ class LivePlayer(context: Context, onAllFailed: () -> Unit) {
         exo.setMediaItem(MediaItem.fromUri(line.url))
         exo.prepare()
         exo.playWhenReady = true
+        onLine(index)
     }
 
     /** 离开播放页时停止并清空线路。 */

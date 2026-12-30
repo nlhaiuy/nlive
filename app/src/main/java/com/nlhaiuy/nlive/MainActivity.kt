@@ -23,6 +23,18 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import com.nlhaiuy.nlive.ui.Card
+import com.nlhaiuy.nlive.ui.BiliLogin
+import com.nlhaiuy.nlive.ui.CategorySheet
+import com.nlhaiuy.nlive.ui.PlayerOptions
+import com.nlhaiuy.nlive.data.DanmakuConfig
+import com.nlhaiuy.nlive.data.History
+import com.nlhaiuy.nlive.data.parseLink
+import com.nlhaiuy.nlive.platform.Bilibili
+import com.nlhaiuy.nlive.platform.Category
+import com.nlhaiuy.nlive.player.attachGestures
+import android.webkit.CookieManager
+import android.widget.Toast
+import androidx.compose.material.icons.filled.MoreVert
 import com.nlhaiuy.nlive.ui.Choices
 import com.nlhaiuy.nlive.ui.SettingsPage
 import androidx.compose.material.icons.filled.Settings
@@ -119,6 +131,24 @@ class MainActivity : ComponentActivity() {
         val followStore = remember { Follows(this) }
         var follows by remember { mutableStateOf(followStore.load()) }
         var refresh by remember { mutableIntStateOf(0) }
+        val historyStore = remember { History(this) }
+        var history by remember { mutableStateOf(historyStore.load()) }
+        var showHistory by remember { mutableStateOf(false) }
+        var page by remember { mutableIntStateOf(1) }
+        var loader by remember { mutableStateOf<(suspend (Int) -> List<Room>)?>(null) }
+        var hasMore by remember { mutableStateOf(false) }
+        var listTitle by remember { mutableStateOf("") }
+        var showCategories by remember { mutableStateOf(false) }
+        var showOptions by remember { mutableStateOf(false) }
+        var showLogin by remember { mutableStateOf(false) }
+        var biliCookie by remember { mutableStateOf(prefs.getString("bili_cookie", "").orEmpty()) }
+        var line by remember { mutableIntStateOf(0) }
+        var sleepMinutes by remember { mutableIntStateOf(0) }
+        var config by remember { mutableStateOf(DanmakuConfig.load(this)) }
+        SideEffect {
+            Bilibili.login = biliCookie
+            player.onLine = { line = it }
+        }
         val danmakuView = remember { DanmakuView(this) }
         var playing by remember { mutableStateOf("") }
         var danmakuOn by remember { mutableStateOf(prefs.getBoolean("danmaku", true)) }
@@ -186,6 +216,11 @@ class MainActivity : ComponentActivity() {
                     watching = true
                     playing = id
                     player.play(result.lines)
+                    scope.launch {
+                        runCatching { target.room(id) }.onSuccess {
+                            history = historyStore.add("${target.key}:$id", it)
+                        }
+                    }
                     val edit = prefs.edit().putString("platform", target.key)
                     if (quality != null) edit.putInt("quality_${target.key}", quality)
                     edit.apply()
@@ -211,13 +246,17 @@ class MainActivity : ComponentActivity() {
 
         BackHandler(enabled = playerOpen) { if (full) toggleFullscreen() else closePlayer() }
 
-        fun browse(request: suspend () -> List<Room>) {
+        fun fetchPage(number: Int) {
+            val request = loader ?: return
             listJob?.cancel()
-            results = emptyList()
             listJob = scope.launch {
                 listMessage = "加载中…"
                 try {
-                    results = request()
+                    val items = request(number)
+                    val before = results.size
+                    results = (results + items).distinctBy { it.id }
+                    page = number
+                    hasMore = platform.paged && results.size > before
                     listMessage = if (results.isEmpty()) "没有结果" else ""
                 } catch (e: CancellationException) {
                     throw e
@@ -227,13 +266,44 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        fun browse(title: String, request: suspend (Int) -> List<Room>) {
+            listTitle = title
+            results = emptyList()
+            hasMore = false
+            loader = request
+            fetchPage(1)
+        }
+
         fun select(newTab: Int, newPlatform: LivePlatform) {
             tab = newTab
             platform = newPlatform
             listJob?.cancel()
             results = emptyList()
+            hasMore = false
             listMessage = ""
-            if (newTab == 1) browse { newPlatform.recommend() }
+            if (newTab == 1) browse("推荐") { newPlatform.recommend(it) }
+        }
+
+        LaunchedEffect(sleepMinutes) {
+            if (sleepMinutes > 0) {
+                delay(sleepMinutes * 60_000L)
+                sleepMinutes = 0
+                closePlayer()
+                Toast.makeText(this@MainActivity, "定时关闭已到", Toast.LENGTH_LONG).show()
+            }
+        }
+
+        if (showLogin) {
+            BackHandler { showLogin = false }
+            BiliLogin(
+                onDone = {
+                    biliCookie = it
+                    prefs.edit().putString("bili_cookie", it).apply()
+                    showLogin = false
+                },
+                onCancel = { showLogin = false }
+            )
+            return
         }
 
         if (playerOpen) {
@@ -250,6 +320,7 @@ class MainActivity : ComponentActivity() {
                             (danmakuView.parent as? ViewGroup)?.removeView(danmakuView)
                             overlayFrameLayout?.addView(danmakuView)
                             setFullscreenButtonClickListener { toggleFullscreen() }
+                            attachGestures(this)
                         }
                     },
                     update = {
@@ -307,11 +378,38 @@ class MainActivity : ComponentActivity() {
                             Icon(Icons.Filled.Refresh, contentDescription = "刷新")
                         }
                         TextButton(onClick = { toggleFullscreen() }) { Text("全屏") }
+                        IconButton(onClick = { showOptions = true }) {
+                            Icon(Icons.Filled.MoreVert, contentDescription = "更多")
+                        }
                     }
                 }
             }
+            if (showOptions && !full && !inPip) PlayerOptions(
+                lineCount = if (info != null) player.lineCount else 0,
+                line = line,
+                onLine = { player.select(it) },
+                sleepMinutes = sleepMinutes,
+                onSleep = { sleepMinutes = it },
+                config = config,
+                onConfig = {
+                    config = it
+                    it.save(this@MainActivity)
+                    danmakuView.config = it
+                },
+                onDismiss = { showOptions = false }
+            )
             return
         }
+
+        if (showCategories) CategorySheet(
+            platform = platform,
+            onSelect = { category: Category ->
+                val target = platform
+                showCategories = false
+                browse(category.name) { target.categoryRooms(category, it) }
+            },
+            onDismiss = { showCategories = false }
+        )
 
         Scaffold(
             topBar = { TopAppBar(title = { Text("nlive") }) },
@@ -352,13 +450,16 @@ class MainActivity : ComponentActivity() {
                     OutlinedTextField(
                         value = keyword,
                         onValueChange = { keyword = it },
-                        label = { Text(if (platform.canSearch) "房间号或关键词" else "房间号") },
+                        label = { Text(if (platform.canSearch) "房间号、链接或关键词" else "房间号或链接") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)
                     )
                     Row(Modifier.padding(horizontal = 12.dp)) {
                         Button(
-                            onClick = { load(platform, keyword.trim()) },
+                            onClick = {
+                                val link = parseLink(keyword)
+                                if (link != null) load(link.first, link.second) else load(platform, keyword.trim())
+                            },
                             enabled = keyword.isNotBlank()
                         ) { Text("进入房间") }
                         Spacer(Modifier.width(8.dp))
@@ -366,7 +467,7 @@ class MainActivity : ComponentActivity() {
                             onClick = {
                                 val target = platform
                                 val text = keyword.trim()
-                                browse { target.search(text) }
+                                browse("搜索结果") { target.search(text, it) }
                             },
                             enabled = keyword.isNotBlank()
                         ) { Text("搜索") }
@@ -374,9 +475,31 @@ class MainActivity : ComponentActivity() {
                 }
 
                 if (tab == 0) {
-                    if (follows.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text("还没有关注，去“推荐”里看看", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    } else FollowGrid(
+                    Choices(
+                        options = listOf(false, true),
+                        selected = { it == showHistory },
+                        label = { if (it) "观看历史" else "我的关注" },
+                        onSelect = { showHistory = it },
+                        modifier = Modifier.padding(horizontal = 12.dp)
+                    )
+                    val empty = if (showHistory) history.isEmpty() else follows.isEmpty()
+                    if (empty) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text(
+                            if (showHistory) "还没有观看记录" else "还没有关注，去“推荐”里看看",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else if (showHistory) RoomGrid(
+                        cards = history.map { (entry, item) ->
+                            val name = platforms.firstOrNull { it.key == entry.substringBefore(':') }?.name.orEmpty()
+                            Card(entry, item, name)
+                        },
+                        onOpen = { card ->
+                            platforms.firstOrNull { it.key == card.key.substringBefore(':') }
+                                ?.let { load(it, card.room.id) }
+                        },
+                        onRemove = { history = historyStore.remove(it.key) },
+                        modifier = Modifier.weight(1f)
+                    ) else FollowGrid(
                         entries = follows,
                         refreshKey = refresh,
                         onOpen = { target, id -> load(target, id) },
@@ -384,18 +507,36 @@ class MainActivity : ComponentActivity() {
                         modifier = Modifier.weight(1f)
                     )
                 } else if (tab == 3) {
-                    SettingsPage(updates)
+                    SettingsPage(
+                        updates = updates,
+                        biliLoggedIn = biliCookie.isNotEmpty(),
+                        onBiliLogin = { showLogin = true },
+                        onBiliLogout = {
+                            biliCookie = ""
+                            prefs.edit().remove("bili_cookie").apply()
+                            CookieManager.getInstance().removeAllCookies(null)
+                        }
+                    )
                 } else {
+                    if (tab == 1 && platform.hasCategories) Row(
+                        Modifier.padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        FilledTonalButton(onClick = { showCategories = true }) { Text("分区") }
+                        Spacer(Modifier.width(8.dp))
+                        Text(listTitle, style = MaterialTheme.typography.titleMedium)
+                    }
                     if (listMessage == "加载中…") {
                         LoadingIndicator(Modifier.align(Alignment.CenterHorizontally))
                     } else if (listMessage.isNotEmpty()) {
                         Text(listMessage, Modifier.padding(12.dp))
                     }
                     RoomGrid(
-                        cards = results.distinctBy { it.id }.map {
-                            Card(it.id, it, if (it.isLive) "直播中" else "未开播")
-                        },
+                        cards = results.map { Card(it.id, it, if (it.isLive) "直播中" else "未开播") },
                         onOpen = { load(platform, it.room.id) },
+                        onLoadMore = if (hasMore && listMessage != "加载中…") {
+                            { fetchPage(page + 1) }
+                        } else null,
                         modifier = Modifier.weight(1f)
                     )
                 }

@@ -14,6 +14,8 @@ object Douyin : LivePlatform {
     override val name = "抖音"
     override val canSearch = false
     override val hasDanmaku = false
+    override val paged = false
+    override val hasCategories = false
 
     private const val WEB = "https://live.douyin.com"
 
@@ -32,7 +34,7 @@ object Douyin : LivePlatform {
     private fun cover(json: JSONObject) =
         json.optJSONObject("cover")?.optJSONArray("url_list")?.optString(0).orEmpty()
 
-    override suspend fun recommend(): List<Room> = withContext(Dispatchers.IO) {
+    override suspend fun recommend(page: Int): List<Room> = withContext(Dispatchers.IO) {
         val url = "$WEB/webcast/feed/?aid=6383&app_name=douyin_web&need_map=1&is_draw=1" +
             "&inner_from_drawer=0&enter_source=web_homepage_hot_web_live_card" +
             "&source_key=web_homepage_hot_web_live_card"
@@ -45,7 +47,7 @@ object Douyin : LivePlatform {
         }
     }
 
-    override suspend fun search(keyword: String): List<Room> = emptyList()
+    override suspend fun search(keyword: String, page: Int): List<Room> = emptyList()
 
     /** 房间数据以转义后的 JSON 嵌在页面脚本里。 */
     private fun roomInfo(roomId: String): JSONObject {

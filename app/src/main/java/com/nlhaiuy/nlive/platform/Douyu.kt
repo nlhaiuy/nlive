@@ -21,16 +21,31 @@ object Douyu : LivePlatform {
 
     private fun json(url: String, form: Map<String, String>? = null) = JSONObject(fetch(url, headers, form))
 
-    override suspend fun recommend(): List<Room> = withContext(Dispatchers.IO) {
-        json("$WEB/japi/weblist/apinc/allpage/6/1").getJSONObject("data").optJSONArray("rl").objects()
+    override suspend fun recommend(page: Int): List<Room> = withContext(Dispatchers.IO) {
+        json("$WEB/japi/weblist/apinc/allpage/6/$page").getJSONObject("data").optJSONArray("rl").objects()
             .filter { it.optInt("type") == 1 }
             .map { Room(it.getString("rid"), it.getString("nn"), it.getString("rn"), true, it.optString("rs16")) }
     }
 
-    override suspend fun search(keyword: String): List<Room> = withContext(Dispatchers.IO) {
-        json("$WEB/japi/search/api/searchShow?kw=${encode(keyword)}&page=1&pageSize=20")
+    override suspend fun search(keyword: String, page: Int): List<Room> = withContext(Dispatchers.IO) {
+        json("$WEB/japi/search/api/searchShow?kw=${encode(keyword)}&page=$page&pageSize=20")
             .getJSONObject("data").optJSONArray("relateShow").objects()
             .map { Room(it.getString("rid"), it.getString("nickName"), it.getString("roomName"), true, it.optString("roomSrc")) }
+    }
+
+    override suspend fun categories(): List<Category> = withContext(Dispatchers.IO) {
+        val data = json("https://m.douyu.com/api/cate/list").getJSONObject("data")
+        val groups = data.optJSONArray("cate1Info").objects()
+            .associate { it.getString("cate1Id") to it.getString("cate1Name") }
+        data.optJSONArray("cate2Info").objects().map {
+            Category(it.getString("cate2Id"), it.getString("cate2Name"), groups[it.getString("cate1Id")] ?: "其他")
+        }
+    }
+
+    override suspend fun categoryRooms(category: Category, page: Int): List<Room> = withContext(Dispatchers.IO) {
+        json("$WEB/gapi/rkc/directory/mixList/2_${category.id}/$page").getJSONObject("data").optJSONArray("rl")
+            .objects().filter { it.optInt("type") == 1 }
+            .map { Room(it.getString("rid"), it.getString("nn"), it.getString("rn"), true, it.optString("rs16")) }
     }
 
     override suspend fun room(roomId: String): Room = withContext(Dispatchers.IO) {

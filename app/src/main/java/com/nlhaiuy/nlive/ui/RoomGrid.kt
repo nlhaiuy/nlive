@@ -3,6 +3,7 @@ package com.nlhaiuy.nlive.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,7 +28,8 @@ fun RoomGrid(
     cards: List<Card>,
     onOpen: (Card) -> Unit,
     modifier: Modifier = Modifier,
-    onRemove: ((Card) -> Unit)? = null
+    onRemove: ((Card) -> Unit)? = null,
+    onLoadMore: (() -> Unit)? = null
 ) {
     LazyVerticalGrid(
         columns = GridCells.Adaptive(164.dp),
@@ -64,7 +66,7 @@ fun RoomGrid(
                         FilledTonalIconButton(
                             onClick = { onRemove(card) },
                             modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(32.dp)
-                        ) { Icon(Icons.Filled.Close, contentDescription = "取消关注", Modifier.size(18.dp)) }
+                        ) { Icon(Icons.Filled.Close, contentDescription = "移除", Modifier.size(18.dp)) }
                     }
                 }
                 Column(Modifier.padding(10.dp)) {
@@ -83,6 +85,9 @@ fun RoomGrid(
                     )
                 }
             }
+        }
+        if (onLoadMore != null) item(span = { GridItemSpan(maxLineSpan) }) {
+            OutlinedButton(onClick = onLoadMore, modifier = Modifier.fillMaxWidth()) { Text("加载更多") }
         }
     }
 }

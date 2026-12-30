@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.view.View
+import com.nlhaiuy.nlive.data.DanmakuConfig
 
 /** 从右向左滚动的弹幕层。轨道排满时丢弃新弹幕，避免重叠。 */
 class DanmakuView(context: Context) : View(context) {
@@ -13,16 +14,28 @@ class DanmakuView(context: Context) : View(context) {
     private val density = resources.displayMetrics.density
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE
-        textSize = 16 * density
         setShadowLayer(2 * density, 0f, 0f, Color.BLACK)
     }
-    private val lineHeight = 22 * density
     private val items = ArrayList<Item>()
     private var lastFrame = 0L
+    private var lineHeight = 0f
+
+    var config = DanmakuConfig()
+        set(value) {
+            field = value
+            paint.textSize = value.size * density
+            lineHeight = value.size * 1.4f * density
+            alpha = value.opacity
+            clear()
+        }
+
+    init {
+        config = DanmakuConfig.load(context)
+    }
 
     fun add(text: String) {
-        if (width == 0) return
-        val lanes = (height * 0.6f / lineHeight).toInt().coerceAtLeast(1)
+        if (width == 0 || config.words.any { text.contains(it, ignoreCase = true) }) return
+        val lanes = (height * config.area / lineHeight).toInt().coerceAtLeast(1)
         val gap = 24 * density
         val lane = (0 until lanes).firstOrNull { lane ->
             items.none { it.lane == lane && it.x + it.width + gap > width }
@@ -41,7 +54,7 @@ class DanmakuView(context: Context) : View(context) {
         val now = System.nanoTime()
         val seconds = ((now - lastFrame) / 1e9f).coerceIn(0f, 0.1f)
         lastFrame = now
-        val step = width / 8f * seconds
+        val step = width / 8f * config.speed * seconds
         items.forEach {
             it.x -= step
             canvas.drawText(it.text, it.x, (it.lane + 1) * lineHeight, paint)

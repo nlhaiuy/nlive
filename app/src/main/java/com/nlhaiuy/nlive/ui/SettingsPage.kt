@@ -15,7 +15,13 @@ import com.nlhaiuy.nlive.update.UpdateState
 import com.nlhaiuy.nlive.update.Updater
 
 @Composable
-fun SettingsPage(updates: UpdateState, modifier: Modifier = Modifier) {
+fun SettingsPage(
+    updates: UpdateState,
+    biliLoggedIn: Boolean,
+    onBiliLogin: () -> Unit,
+    onBiliLogout: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var shizuku by remember { mutableStateOf(shizukuState()) }
@@ -52,6 +58,15 @@ fun SettingsPage(updates: UpdateState, modifier: Modifier = Modifier) {
                         shizuku = shizukuState()
                     }
                 }) { Text("授权") }
+            }
+        )
+        ListItem(
+            headlineContent = { Text("B站账号") },
+            supportingContent = { Text(if (biliLoggedIn) "已登录，可选更高清晰度" else "未登录，清晰度可能受限") },
+            trailingContent = {
+                TextButton(onClick = if (biliLoggedIn) onBiliLogout else onBiliLogin) {
+                    Text(if (biliLoggedIn) "退出" else "登录")
+                }
             }
         )
         TextButton(

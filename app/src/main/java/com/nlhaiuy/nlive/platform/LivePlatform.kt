@@ -12,6 +12,8 @@ data class PlayInfo(val current: Int, val qualities: List<Quality>, val lines: L
 
 data class Room(val id: String, val anchor: String, val title: String, val isLive: Boolean, val cover: String = "")
 
+data class Category(val id: String, val name: String, val group: String)
+
 /** 每个直播平台实现一次。 */
 interface LivePlatform {
     val key: String
@@ -19,8 +21,13 @@ interface LivePlatform {
     val canSearch: Boolean get() = true
     val hasDanmaku: Boolean get() = true
 
-    suspend fun recommend(): List<Room>
-    suspend fun search(keyword: String): List<Room>
+    val paged: Boolean get() = true
+    val hasCategories: Boolean get() = true
+
+    suspend fun recommend(page: Int = 1): List<Room>
+    suspend fun search(keyword: String, page: Int = 1): List<Room>
+    suspend fun categories(): List<Category> = emptyList()
+    suspend fun categoryRooms(category: Category, page: Int = 1): List<Room> = emptyList()
     suspend fun room(roomId: String): Room
 
     /** quality 为 null 时取默认的最高清晰度。 */
