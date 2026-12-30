@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@file:kotlin.OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 
 package com.nlhaiuy.nlive.ui
 
@@ -13,6 +13,11 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.annotation.OptIn
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -60,7 +65,10 @@ data class PlayerUi(
     val followed: Boolean,
     val danmakuOn: Boolean,
     val sleepMinutes: Int,
-    val config: DanmakuConfig
+    val config: DanmakuConfig,
+    val videoFit: Int,
+    val doubleTapPause: Boolean,
+    val chatSize: Int
 )
 
 /** 播放页的操作。 */
@@ -77,9 +85,15 @@ class PlayerActions(
     val open: (LivePlatform, String) -> Unit
 )
 
-private val sleepChoices = listOf(0, 15, 30, 60, 90)
-private fun sleepLabel(minutes: Int) = if (minutes == 0) "不定时" else "$minutes 分钟后关闭"
+private const val CUSTOM = -1
+private val sleepChoices = listOf(0, 15, 30, 60, 90, 120, 180, CUSTOM)
+private fun sleepLabel(minutes: Int) = when (minutes) {
+    0 -> "不定时"
+    CUSTOM -> "自定义…"
+    else -> "$minutes 分钟后关闭"
+}
 
+@OptIn(UnstableApi::class)
 @Composable
 fun PlayerScreen(
     ui: PlayerUi,
@@ -97,6 +111,11 @@ fun PlayerScreen(
     var panel by remember { mutableStateOf(false) }
     var paused by remember { mutableStateOf(!player.exo.playWhenReady) }
     val landscape = ui.full
+    var videoView by remember { mutableStateOf<PlayerView?>(null) }
+    var customSleep by remember { mutableStateOf<String?>(null) }
+    fun sleep(minutes: Int) {
+        if (minutes == CUSTOM) customSleep = "" else actions.sleep(minutes)
+    }
 
     DisposableEffect(player) {
         val listener = object : Player.Listener {
@@ -140,9 +159,17 @@ fun PlayerScreen(
                         useController = false
                         (danmakuView.parent as? ViewGroup)?.removeView(danmakuView)
                         overlayFrameLayout?.addView(danmakuView)
+                        videoView = this
                     }
                 },
-                update = { danmakuView.visibility = if (ui.inPip || !ui.danmakuOn) View.GONE else View.VISIBLE },
+                update = {
+                    danmakuView.visibility = if (ui.inPip || !ui.danmakuOn) View.GONE else View.VISIBLE
+                    it.resizeMode = when (ui.videoFit) {
+                        1 -> AspectRatioFrameLayout.RESIZE_MODE_FILL
+                        2 -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                        else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+                    }
+                },
                 onRelease = { it.player = null },
                 modifier = Modifier.fillMaxSize()
             )
@@ -151,7 +178,9 @@ fun PlayerScreen(
                     onTap = {
                         if (panel) panel = false else controls = !controls
                     },
-                    onDoubleTap = { if (!locked) togglePlay() }
+                    onDoubleTap = {
+                        if (!locked) if (ui.doubleTapPause) togglePlay() else actions.fullscreen()
+                    }
                 )
                 // 锁定时盖住手势层，只响应单击
                 if (locked) Box(Modifier.fillMaxSize().clickable { controls = !controls })
@@ -197,9 +226,10 @@ fun PlayerScreen(
                                     }
                                     VideoMenu(
                                         if (ui.sleepMinutes == 0) "定时" else "${ui.sleepMinutes}分",
-                                        sleepChoices, ::sleepLabel, actions.sleep
+                                        sleepChoices, ::sleepLabel, ::sleep
                                     ) { menuOpen = it }
                                 }
+                                RoomMenu(ui.platform, ui.roomId, player, { videoView }) { menuOpen = it }
                                 IconButton(onClick = { panel = true; controls = false }) {
                                     Icon(Icons.Filled.Settings, "设置", tint = Color.White)
                                 }
@@ -274,9 +304,10 @@ fun PlayerScreen(
                 when (tab) {
                     0 -> ChatList(
                         chat,
-                        if (ui.platform.hasDanmaku) "还没有弹幕" else "${ui.platform.name}暂不支持弹幕"
+                        if (ui.platform.hasDanmaku) "还没有弹幕" else "${ui.platform.name}暂不支持弹幕",
+                        ui.chatSize
                     )
-                    1 -> ChatList(superChats, "暂无醒目留言")
+                    1 -> ChatList(superChats, "暂无醒目留言", ui.chatSize)
                     else -> LiveFollows(follows, actions.open)
                 }
                 HorizontalFloatingToolbar(
@@ -299,7 +330,7 @@ fun PlayerScreen(
                                     text = { Text((if (it == ui.sleepMinutes) "✓ " else "") + sleepLabel(it)) },
                                     onClick = {
                                         sleepOpen = false
-                                        actions.sleep(it)
+                                        sleep(it)
                                     }
                                 )
                             }
@@ -309,6 +340,30 @@ fun PlayerScreen(
                 }
             }
         }
+    }
+
+    customSleep?.let { text ->
+        val minutes = text.toIntOrNull()?.takeIf { it in 1..1439 }
+        AlertDialog(
+            onDismissRequest = { customSleep = null },
+            title = { Text("定时关闭") },
+            text = {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { value -> customSleep = value.filter { it.isDigit() }.take(4) },
+                    label = { Text("分钟（1-1439）") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true
+                )
+            },
+            confirmButton = {
+                TextButton(enabled = minutes != null, onClick = {
+                    actions.sleep(minutes!!)
+                    customSleep = null
+                }) { Text("确定") }
+            },
+            dismissButton = { TextButton(onClick = { customSleep = null }) { Text("取消") } }
+        )
     }
 
     if (panel && !ui.full && !ui.inPip) ModalBottomSheet(onDismissRequest = { panel = false }) {

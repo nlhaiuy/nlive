@@ -24,6 +24,7 @@ class LivePlayer(context: Context, onAllFailed: () -> Unit) {
     private var index = 0
 
     val lineCount: Int get() = lines.size
+    val currentUrl: String? get() = lines.getOrNull(index)?.url
     var onLine: (Int) -> Unit = {}
 
     fun select(line: Int) {

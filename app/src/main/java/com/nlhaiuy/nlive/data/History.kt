@@ -23,6 +23,8 @@ class History(context: Context) {
 
     fun remove(entry: String): List<Pair<String, Room>> = save(load().filter { it.first != entry })
 
+    fun clear(): List<Pair<String, Room>> = save(emptyList())
+
     private fun save(items: List<Pair<String, Room>>): List<Pair<String, Room>> {
         val array = JSONArray()
         items.forEach { (entry, room) ->

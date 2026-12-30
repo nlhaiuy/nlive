@@ -48,6 +48,7 @@ internal fun rememberFollowRooms(entries: List<String>, refreshKey: Int): Map<St
 fun FollowGrid(
     entries: List<String>,
     refreshKey: Int,
+    query: String,
     onOpen: (LivePlatform, String) -> Unit,
     onRemove: (String) -> Unit,
     onLongPress: (String) -> Unit,
@@ -64,6 +65,9 @@ fun FollowGrid(
             else -> "未开播"
         }
         Card(entry, room ?: Room(id, id, "", false), "${platform.name} · $state")
+    }.filter { card ->
+        query.isBlank() || listOf(card.room.anchor, card.room.title, card.key, card.label)
+            .any { it.contains(query.trim(), ignoreCase = true) }
     }.sortedByDescending { it.room.isLive }
 
     RoomGrid(

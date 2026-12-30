@@ -24,6 +24,7 @@ class DanmakuView(context: Context) : View(context) {
         set(value) {
             field = value
             paint.textSize = value.size * density
+            paint.isFakeBoldText = value.bold
             lineHeight = value.size * 1.4f * density
             alpha = value.opacity
             clear()
@@ -34,8 +35,8 @@ class DanmakuView(context: Context) : View(context) {
     }
 
     fun add(text: String) {
-        if (width == 0 || config.words.any { text.contains(it, ignoreCase = true) }) return
-        val lanes = (height * config.area / lineHeight).toInt().coerceAtLeast(1)
+        if (width == 0 || config.blocks(text)) return
+        val lanes = (height * (config.area.coerceAtMost(1f - config.top)) / lineHeight).toInt().coerceAtLeast(1)
         val gap = 24 * density
         val lane = (0 until lanes).firstOrNull { lane ->
             items.none { it.lane == lane && it.x + it.width + gap > width }
@@ -57,7 +58,7 @@ class DanmakuView(context: Context) : View(context) {
         val step = width / 8f * config.speed * seconds
         items.forEach {
             it.x -= step
-            canvas.drawText(it.text, it.x, (it.lane + 1) * lineHeight, paint)
+            canvas.drawText(it.text, it.x, height * config.top + (it.lane + 1) * lineHeight, paint)
         }
         items.removeAll { it.x + it.width < 0 }
         if (items.isNotEmpty()) postInvalidateOnAnimation()

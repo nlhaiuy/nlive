@@ -5,6 +5,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.nlhaiuy.nlive.data.DanmakuConfig
@@ -39,10 +40,16 @@ fun PlayerOptions(
         Slider(config.speed, { onConfig(config.copy(speed = it)) }, valueRange = 0.5f..2f)
         Text("显示区域 ${(config.area * 100).toInt()}%")
         Slider(config.area, { onConfig(config.copy(area = it)) }, valueRange = 0.25f..1f)
+        Text("顶部留白 ${(config.top * 100).toInt()}%")
+        Slider(config.top, { onConfig(config.copy(top = it)) }, valueRange = 0f..0.5f)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("弹幕加粗", Modifier.weight(1f))
+            Switch(config.bold, { onConfig(config.copy(bold = it)) })
+        }
         OutlinedTextField(
             value = config.blocked,
             onValueChange = { onConfig(config.copy(blocked = it)) },
-            label = { Text("屏蔽词（空格或逗号分隔）") },
+            label = { Text("屏蔽词（空格或逗号分隔，/正则/）") },
             modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp)
         )
     }

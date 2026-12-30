@@ -9,6 +9,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.nlhaiuy.nlive.platform.Danmaku
 import kotlinx.coroutines.launch
 
@@ -16,7 +17,7 @@ data class ChatItem(val id: Long, val message: Danmaku)
 
 /** 聊天列表，最新的在底部。上滑时暂停自动滚动；醒目留言单独高亮。 */
 @Composable
-fun ChatList(items: List<ChatItem>, emptyText: String, modifier: Modifier = Modifier) {
+fun ChatList(items: List<ChatItem>, emptyText: String, textSize: Int, modifier: Modifier = Modifier) {
     val state = rememberLazyListState()
     val scope = rememberCoroutineScope()
     var paused by remember { mutableStateOf(false) }
@@ -49,13 +50,14 @@ fun ChatList(items: List<ChatItem>, emptyText: String, modifier: Modifier = Modi
                     ) {
                         Column(Modifier.padding(10.dp)) {
                             Text("${item.user} · ￥${item.price}", style = MaterialTheme.typography.labelLarge)
-                            Text(item.text)
+                            Text(item.text, fontSize = textSize.sp)
                         }
                     }
                 } else {
                     Text(
                         if (item.user.isEmpty()) item.text else "${item.user}：${item.text}",
-                        style = MaterialTheme.typography.bodyMedium
+                        fontSize = textSize.sp,
+                        lineHeight = (textSize * 1.4f).sp
                     )
                 }
             }

@@ -27,6 +27,11 @@ import com.nlhaiuy.nlive.platform.Danmaku
 import com.nlhaiuy.nlive.player.PlaybackService
 import com.nlhaiuy.nlive.ui.WebLogin
 import com.nlhaiuy.nlive.data.Account
+import com.nlhaiuy.nlive.data.Secret
+import com.nlhaiuy.nlive.data.Settings
+import com.nlhaiuy.nlive.data.SearchHistory
+import com.nlhaiuy.nlive.ui.isDark
+import android.net.ConnectivityManager
 import com.nlhaiuy.nlive.data.accounts
 import com.nlhaiuy.nlive.platform.Douyu
 import com.nlhaiuy.nlive.platform.Douyin
@@ -100,11 +105,21 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val bars = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
-        enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
         if (savedInstanceState == null) readShare(intent)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        setContent { LiveTheme { Surface(Modifier.fillMaxSize()) { Screen() } } }
+        val settings = Settings(this)
+        setContent {
+            // 状态栏图标颜色跟随主题
+            val dark = isDark(settings.theme)
+            LaunchedEffect(dark) {
+                val clear = android.graphics.Color.TRANSPARENT
+                val bars = if (dark) SystemBarStyle.dark(clear) else SystemBarStyle.light(clear, clear)
+                enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
+            }
+            LiveTheme(settings.theme, settings.dynamicColor) {
+                Surface(Modifier.fillMaxSize()) { Screen(settings) }
+            }
+        }
     }
 
     /** 按主页键时进入小窗。 */
@@ -130,7 +145,7 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun Screen() {
+    private fun Screen(settings: Settings) {
         val prefs = remember { getSharedPreferences("live", MODE_PRIVATE) }
         val scope = rememberCoroutineScope()
         var platform by remember {
@@ -165,7 +180,7 @@ class MainActivity : ComponentActivity() {
         var meta by remember { mutableStateOf<Room?>(null) }
         var loginFor by remember { mutableStateOf<Account?>(null) }
         var cookies by remember {
-            mutableStateOf(accounts.associate { it.key to prefs.getString("${it.key}_cookie", "").orEmpty() })
+            mutableStateOf(accounts.associate { it.key to Secret.open(prefs.getString("${it.key}_cookie", "").orEmpty()) })
         }
         var line by remember { mutableIntStateOf(0) }
         var sleepMinutes by remember { mutableIntStateOf(0) }
@@ -187,6 +202,27 @@ class MainActivity : ComponentActivity() {
         var groups by remember { mutableStateOf(followStore.groups()) }
         var groupFilter by remember { mutableStateOf("") }
         var grouping by remember { mutableStateOf<String?>(null) }
+        var followQuery by remember { mutableStateOf("") }
+        var removing by remember { mutableStateOf<String?>(null) }
+        var clearing by remember { mutableStateOf(false) }
+        val searchStore = remember { SearchHistory(this) }
+        var searches by remember { mutableStateOf(searchStore.load()) }
+
+        fun saveCookie(account: Account, value: String) {
+            cookies = cookies + (account.key to value)
+            prefs.edit().putString("${account.key}_cookie", Secret.seal(value)).apply()
+        }
+
+        // 停留在关注页时按设定间隔刷新
+        LaunchedEffect(settings.followRefresh, tab, playerOpen) {
+            if (settings.followRefresh <= 0 || tab != 0 || playerOpen) return@LaunchedEffect
+            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (true) {
+                    delay(settings.followRefresh * 60_000L)
+                    refresh++
+                }
+            }
+        }
 
         LaunchedEffect(current, playing, background) {
             danmakuView.clear()
@@ -201,6 +237,7 @@ class MainActivity : ComponentActivity() {
                         true
                     }
                     .collect {
+                        if (it.price == 0 && config.blocks(it.text)) return@collect
                         if (chat.size >= 100) chat.removeAt(0)
                         val item = ChatItem(nextId++, it)
                         chat.add(item)
@@ -212,7 +249,7 @@ class MainActivity : ComponentActivity() {
         LaunchedEffect(danmakuOn) { if (!danmakuOn) danmakuView.clear() }
 
         val updates = remember { UpdateState(this) { watching } }
-        LaunchedEffect(Unit) { updates.checkOnLaunch() }
+        LaunchedEffect(Unit) { if (settings.autoUpdate) updates.checkOnLaunch() }
 
         DisposableEffect(Unit) {
             val observer = LifecycleEventObserver { _, event ->
@@ -251,7 +288,8 @@ class MainActivity : ComponentActivity() {
 
         fun load(target: LivePlatform, id: String, quality: Int? = null) {
             job?.cancel()
-            if (target != current || id != playing) {
+            val entering = target != current || id != playing
+            if (entering) {
                 // 换房间时先停掉上一路
                 player.stop()
                 playing = ""
@@ -262,11 +300,25 @@ class MainActivity : ComponentActivity() {
             current = target
             room = id
             playerOpen = true
+            if (entering && settings.autoFullscreen) {
+                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            }
             job = scope.launch {
                 message = "加载中…"
                 try {
                     val saved = prefs.getInt("quality_${target.key}", -1).takeIf { it >= 0 }
-                    val result = target.play(id, quality ?: saved)
+                    val metered = getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered
+                    val preferred = if (metered) settings.qualityMobile else settings.qualityWifi
+                    var result = target.play(id, quality ?: saved.takeIf { preferred == 0 })
+                    if (quality == null && preferred != 0 && result.qualities.isNotEmpty()) {
+                        // 清晰度列表从高到低
+                        val wanted = when (preferred) {
+                            1 -> result.qualities.first()
+                            2 -> result.qualities[result.qualities.size / 2]
+                            else -> result.qualities.last()
+                        }
+                        if (wanted.id != result.current) result = target.play(id, wanted.id)
+                    }
                     info = result
                     watching = true
                     playing = id
@@ -368,8 +420,7 @@ class MainActivity : ComponentActivity() {
             WebLogin(
                 account = account,
                 onDone = {
-                    cookies = cookies + (account.key to it)
-                    prefs.edit().putString("${account.key}_cookie", it).apply()
+                    saveCookie(account, it)
                     loginFor = null
                 },
                 onCancel = { loginFor = null }
@@ -392,7 +443,10 @@ class MainActivity : ComponentActivity() {
                     followed = entry in follows,
                     danmakuOn = danmakuOn,
                     sleepMinutes = sleepMinutes,
-                    config = config
+                    config = config,
+                    videoFit = settings.videoFit,
+                    doubleTapPause = settings.doubleTapPause,
+                    chatSize = settings.chatSize
                 ),
                 actions = PlayerActions(
                     back = { closePlayer() },
@@ -430,6 +484,31 @@ class MainActivity : ComponentActivity() {
                 browse(category.name) { target.categoryRooms(category, it) }
             },
             onDismiss = { showCategories = false }
+        )
+
+        removing?.let { entry ->
+            AlertDialog(
+                onDismissRequest = { removing = null },
+                title = { Text("取消关注？") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        follows = followStore.toggle(entry)
+                        removing = null
+                    }) { Text("取消关注") }
+                },
+                dismissButton = { TextButton(onClick = { removing = null }) { Text("保留") } }
+            )
+        }
+        if (clearing) AlertDialog(
+            onDismissRequest = { clearing = false },
+            title = { Text("清空全部观看记录？") },
+            confirmButton = {
+                TextButton(onClick = {
+                    history = historyStore.clear()
+                    clearing = false
+                }) { Text("清空") }
+            },
+            dismissButton = { TextButton(onClick = { clearing = false }) { Text("取消") } }
         )
 
         grouping?.let { entry ->
@@ -521,10 +600,20 @@ class MainActivity : ComponentActivity() {
                             onClick = {
                                 val target = platform
                                 val text = keyword.trim()
+                                searches = searchStore.add(text)
                                 browse("搜索结果") { target.search(text, it) }
                             },
                             enabled = keyword.isNotBlank()
                         ) { Text("搜索") }
+                    }
+                    if (searches.isNotEmpty() && platform.canSearch && results.isEmpty()) Row(
+                        Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        searches.forEach { word ->
+                            SuggestionChip(onClick = { keyword = word }, label = { Text(word) })
+                        }
+                        TextButton(onClick = { searches = searchStore.clear() }) { Text("清空") }
                     }
                 }
 
@@ -544,6 +633,17 @@ class MainActivity : ComponentActivity() {
                         label = { it.ifEmpty { "全部" } },
                         onSelect = { groupFilter = it },
                         modifier = Modifier.padding(horizontal = 12.dp)
+                    )
+                    if (showHistory && history.isNotEmpty()) TextButton(
+                        onClick = { clearing = true },
+                        modifier = Modifier.padding(horizontal = 12.dp)
+                    ) { Text("清空记录") }
+                    if (!showHistory && follows.isNotEmpty()) OutlinedTextField(
+                        value = followQuery,
+                        onValueChange = { followQuery = it },
+                        label = { Text("在关注中查找") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)
                     )
                     val empty = if (showHistory) history.isEmpty() else follows.isEmpty()
                     if (empty) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -570,8 +670,9 @@ class MainActivity : ComponentActivity() {
                         FollowGrid(
                         entries = follows.filter { groupFilter.isEmpty() || groups[it] == groupFilter },
                         refreshKey = refresh,
+                        query = followQuery,
                         onOpen = { target, id -> load(target, id) },
-                        onRemove = { follows = followStore.toggle(it) },
+                        onRemove = { removing = it },
                         onLongPress = { grouping = it },
                         modifier = Modifier.fillMaxSize()
                     )
@@ -579,6 +680,8 @@ class MainActivity : ComponentActivity() {
                 } else if (tab == 3) {
                     SettingsPage(
                         updates = updates,
+                        settings = settings,
+                        onCookie = ::saveCookie,
                         loggedIn = cookies.filterValues { it.isNotEmpty() }.keys,
                         onLogin = { loginFor = it },
                         onLogout = { account ->
