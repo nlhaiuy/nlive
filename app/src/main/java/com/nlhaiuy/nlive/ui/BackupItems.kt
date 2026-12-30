@@ -29,12 +29,12 @@ fun BackupItems(onRestored: () -> Unit) {
     }
 
     ListItem(
-        headlineContent = { Text("备份关注和历史") },
+        content = { Text("备份关注和历史") },
         supportingContent = { Text("存成文件，换手机时恢复") },
         trailingContent = { TextButton(onClick = { save.launch("nlive-backup.json") }) { Text("备份") } }
     )
     ListItem(
-        headlineContent = { Text("从备份恢复") },
+        content = { Text("从备份恢复") },
         trailingContent = { TextButton(onClick = { load.launch(arrayOf("*/*")) }) { Text("恢复") } }
     )
 }

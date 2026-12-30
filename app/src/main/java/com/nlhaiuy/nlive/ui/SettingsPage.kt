@@ -14,7 +14,7 @@ import kotlinx.coroutines.launch
 import com.nlhaiuy.nlive.data.Account
 import com.nlhaiuy.nlive.data.Settings
 import com.nlhaiuy.nlive.platform.orderedPlatforms
-import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import kotlin.math.roundToInt
 import com.nlhaiuy.nlive.data.accounts
 import com.nlhaiuy.nlive.data.qrPlatforms
@@ -44,19 +44,16 @@ fun SettingsPage(
 
     var cookieFor by remember { mutableStateOf<Account?>(null) }
     cookieFor?.let { account ->
-        var text by remember(account) { mutableStateOf("") }
-        val value = text.trim()
+        val state = rememberTextFieldState()
+        val value = state.text.toString().trim()
         AlertDialog(
             onDismissRequest = { cookieFor = null },
             title = { Text("${account.name} Cookie 登录") },
             text = {
-                OutlinedTextField(
-                    value = text,
-                    onValueChange = { text = it },
+                OutlinedSecureTextField(
+                    state = state,
                     label = { Text("粘贴本人账号的完整 Cookie") },
-                    supportingText = { Text("需包含 ${account.marker.removeSuffix("=")}，不要发给他人") },
-                    visualTransformation = PasswordVisualTransformation(),
-                    singleLine = true
+                    supportingText = { Text("需包含 ${account.marker.removeSuffix("=")}，不要发给他人") }
                 )
             },
             confirmButton = {
@@ -74,11 +71,11 @@ fun SettingsPage(
 
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         ListItem(
-            headlineContent = { Text("当前版本") },
+            content = { Text("当前版本") },
             supportingContent = { Text(version) }
         )
         ListItem(
-            headlineContent = { Text("检查更新") },
+            content = { Text("检查更新") },
             supportingContent = { Text(updates.status.ifEmpty { "从 GitHub 获取最新版本" }) },
             trailingContent = {
                 Button(
@@ -92,11 +89,11 @@ fun SettingsPage(
             }
         )
         ListItem(
-            headlineContent = { Text("启动时自动检查更新") },
+            content = { Text("启动时自动检查更新") },
             trailingContent = { Switch(settings.autoUpdate, { settings.autoUpdate = it }) }
         )
         ListItem(
-            headlineContent = { Text("静默安装（Shizuku）") },
+            content = { Text("静默安装（Shizuku）") },
             supportingContent = { Text(shizuku) },
             trailingContent = {
                 TextButton(onClick = {
@@ -111,7 +108,7 @@ fun SettingsPage(
         accounts.forEach { account ->
             val on = account.key in loggedIn
             ListItem(
-                headlineContent = { Text("${account.name}账号") },
+                content = { Text("${account.name}账号") },
                 supportingContent = { Text(if (on) "已登录" else "未登录") },
                 trailingContent = {
                     var menu by remember { mutableStateOf(false) }
@@ -143,26 +140,26 @@ fun SettingsPage(
         Pick("默认清晰度（Wi-Fi）", qualities, settings.qualityWifi) { settings.qualityWifi = it }
         Pick("默认清晰度（流量）", qualities, settings.qualityMobile) { settings.qualityMobile = it }
         ListItem(
-            headlineContent = { Text("进入直播间自动全屏") },
+            content = { Text("进入直播间自动全屏") },
             trailingContent = { Switch(settings.autoFullscreen, { settings.autoFullscreen = it }) }
         )
         Pick("双击画面", listOf("暂停或继续", "切换全屏"), if (settings.doubleTapPause) 0 else 1) {
             settings.doubleTapPause = it == 0
         }
         ListItem(
-            headlineContent = { Text("后台听声") },
+            content = { Text("后台听声") },
             supportingContent = { Text("切到后台继续播放声音；关闭时按主页键进入小窗") },
             trailingContent = { Switch(checked = background, onCheckedChange = onBackground) }
         )
         Section("外观")
         Pick("主题", listOf("浅色", "深色", "跟随系统"), settings.theme) { settings.theme = it }
         ListItem(
-            headlineContent = { Text("动态取色") },
+            content = { Text("动态取色") },
             supportingContent = { Text("颜色跟随壁纸，安卓 12 及以上") },
             trailingContent = { Switch(settings.dynamicColor, { settings.dynamicColor = it }) }
         )
         Text("聊天文字大小 ${settings.chatSize}", Modifier.padding(horizontal = 16.dp))
-        Slider(
+        ValueSlider(
             settings.chatSize.toFloat(),
             { settings.chatSize = it.roundToInt() },
             valueRange = 12f..22f,
@@ -173,7 +170,7 @@ fun SettingsPage(
         val order = orderedPlatforms(settings.platformOrder)
         order.forEachIndexed { index, platform ->
             ListItem(
-                headlineContent = { Text(platform.name) },
+                content = { Text(platform.name) },
                 trailingContent = {
                     if (index > 0) TextButton(onClick = {
                         val keys = order.map { it.key }.toMutableList()
@@ -195,7 +192,7 @@ fun SettingsPage(
         FollowTextItems(onRestored)
         SyncItems(onRestored)
         ListItem(
-            headlineContent = { Text("自动上传到 WebDAV") },
+            content = { Text("自动上传到 WebDAV") },
             supportingContent = { Text("离开应用时，数据有变化就用本机覆盖云端") },
             trailingContent = { Switch(settings.autoUpload, { settings.autoUpload = it }) }
         )

@@ -5,7 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import com.nlhaiuy.nlive.data.DavAccount
 import com.nlhaiuy.nlive.data.WebDav
 import kotlinx.coroutines.CancellationException
@@ -37,7 +37,7 @@ fun SyncItems(onRestored: () -> Unit) {
     }
 
     ListItem(
-        headlineContent = { Text("WebDAV 同步") },
+        content = { Text("WebDAV 同步") },
         supportingContent = { Text(account.url.ifEmpty { "未设置" }) },
         trailingContent = { TextButton(onClick = { editing = true }) { Text("设置") } }
     )
@@ -54,7 +54,7 @@ fun SyncItems(onRestored: () -> Unit) {
     if (editing) {
         var url by remember { mutableStateOf(account.url) }
         var user by remember { mutableStateOf(account.user) }
-        var password by remember { mutableStateOf(account.password) }
+        val password = rememberTextFieldState(account.password)
         AlertDialog(
             onDismissRequest = { editing = false },
             title = { Text("WebDAV 账号") },
@@ -62,15 +62,12 @@ fun SyncItems(onRestored: () -> Unit) {
                 Column {
                     OutlinedTextField(url, { url = it }, label = { Text("文件夹地址（https）") }, singleLine = true)
                     OutlinedTextField(user, { user = it }, label = { Text("用户名") }, singleLine = true)
-                    OutlinedTextField(
-                        password, { password = it }, label = { Text("应用密码") }, singleLine = true,
-                        visualTransformation = PasswordVisualTransformation()
-                    )
+                    OutlinedSecureTextField(state = password, label = { Text("应用密码") })
                 }
             },
             confirmButton = {
                 TextButton(onClick = {
-                    account = DavAccount(url.trim(), user.trim(), password)
+                    account = DavAccount(url.trim(), user.trim(), password.text.toString())
                     WebDav.save(context, account)
                     editing = false
                 }) { Text("保存") }

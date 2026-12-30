@@ -21,7 +21,7 @@ fun FollowTextItems(onRestored: () -> Unit) {
     fun toast(text: String) = Toast.makeText(context, text, Toast.LENGTH_LONG).show()
 
     ListItem(
-        headlineContent = { Text("关注列表文本") },
+        content = { Text("关注列表文本") },
         supportingContent = { Text(if (busy) "正在导入…" else "直播间链接，一行一个") },
         trailingContent = {
             androidx.compose.foundation.layout.Row {
