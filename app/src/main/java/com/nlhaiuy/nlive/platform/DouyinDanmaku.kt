@@ -59,6 +59,7 @@ internal fun douyinDanmaku(roomId: String, cookie: String): Flow<Danmaku> = call
         override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
             try {
                 val frame = Proto(bytes.toByteArray())
+                println("PROBE frame ${frame.text(7)} ${bytes.size}")
                 if (frame.text(7) != "msg") return
                 // Response: 1 messages, 5 internalExt, 9 needAck
                 val body = Proto(GZIPInputStream(frame.bytes(8).inputStream()).use { it.readBytes() })
@@ -68,17 +69,20 @@ internal fun douyinDanmaku(roomId: String, cookie: String): Flow<Danmaku> = call
                 }
                 for (item in body.all(1)) {
                     val message = Proto(item)
+                    println("PROBE method ${message.text(1)}")
                     if (message.text(1) != "WebcastChatMessage") continue
                     // ChatMessage: 2 user（3 为昵称）, 3 content
                     val chat = Proto(message.bytes(2))
                     trySend(Danmaku(Proto(chat.bytes(2)).text(3), chat.text(3)))
                 }
             } catch (e: Exception) {
+                println("PROBE parse error $e")
                 // 忽略无法解析的单条消息
             }
         }
 
         override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+            println("PROBE closing $code $reason")
             close(IOException("连接关闭 $code"))
         }
 

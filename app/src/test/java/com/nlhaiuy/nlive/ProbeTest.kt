@@ -52,7 +52,7 @@ class ProbeTest {
                 }
                 step("$k qualities") { it.qualities.joinToString { q -> "${q.id}:${q.name}" } + " current=${it.current}" }
             }
-            if (p.hasDanmaku) for (room in rooms.take(3)) {
+            if (p.hasDanmaku) for (room in if (k == "douyin") rooms.sortedBy { "歌" in it.title || "歌" in it.anchor }.take(5) else rooms.take(1)) {
                 var count = 0
                 step("$k danmaku ${room.id} ${room.anchor}") {
                     try {

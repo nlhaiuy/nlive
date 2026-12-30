@@ -77,12 +77,14 @@ object Bilibili : LivePlatform {
     }
 
     override suspend fun categoryRooms(category: Category, page: Int): List<Room> = withContext(Dispatchers.IO) {
-        val cookie = "buvid3=${buvid()}"
         val parent = category.id.substringBefore(':')
         val area = category.id.substringAfter(':')
-        val query = signed("area_id=$area&page=$page&parent_area_id=$parent&platform=web&sort_type=", cookie)
-        get("/xlive/web-interface/v1/second/getList?$query", cookie).optJSONArray("list").objects()
-            .map { Room(it.getString("roomid"), it.getString("uname"), it.getString("title"), true, image(it.optString("cover"))) }
+        // xlive 的 getList 会被风控拦截（-352），这里用按分区列房间的旧接口
+        get("/room/v3/area/getRoomList?platform=web&parent_area_id=$parent&area_id=$area&sort_type=online&page=$page&page_size=30")
+            .optJSONArray("list").objects().map {
+                val cover = it.optString("user_cover").ifEmpty { it.optString("cover") }
+                Room(it.getString("roomid"), it.getString("uname"), it.getString("title"), true, image(cover))
+            }
     }
 
     override suspend fun room(roomId: String): Room = withContext(Dispatchers.IO) {
