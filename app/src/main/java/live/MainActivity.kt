@@ -24,6 +24,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import live.ui.Card
 import live.ui.Choices
+import live.ui.SettingsPage
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Refresh
 import live.ui.FollowGrid
@@ -315,7 +317,8 @@ class MainActivity : ComponentActivity() {
             topBar = { TopAppBar(title = { Text("LiveHub") }) },
             bottomBar = {
                 ShortNavigationBar {
-                    listOf("关注" to Icons.Filled.Favorite, "推荐" to Icons.Filled.Home, "搜索" to Icons.Filled.Search)
+                    listOf("关注" to Icons.Filled.Favorite, "推荐" to Icons.Filled.Home, "搜索" to Icons.Filled.Search,
+                        "设置" to Icons.Filled.Settings)
                         .forEachIndexed { index, (label, icon) ->
                             ShortNavigationBarItem(
                                 selected = tab == index,
@@ -328,16 +331,16 @@ class MainActivity : ComponentActivity() {
             }
         ) { padding ->
             Column(Modifier.fillMaxSize().padding(padding)) {
-                updates.release?.let {
+                if (tab != 3) updates.release?.let {
                     FilledTonalButton(
                         onClick = { scope.launch { updates.update() } },
                         enabled = !updates.busy,
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)
                     ) { Text("发现新版本 v${it.code}，点击更新") }
                 }
-                if (updates.status.isNotEmpty()) Text(updates.status, Modifier.padding(horizontal = 12.dp))
+                if (tab != 3 && updates.status.isNotEmpty()) Text(updates.status, Modifier.padding(horizontal = 12.dp))
 
-                if (tab != 0) Choices(
+                if (tab == 1 || tab == 2) Choices(
                     options = platforms,
                     selected = { it == platform },
                     label = { it.name },
@@ -380,6 +383,8 @@ class MainActivity : ComponentActivity() {
                         onRemove = { follows = followStore.toggle(it) },
                         modifier = Modifier.weight(1f)
                     )
+                } else if (tab == 3) {
+                    SettingsPage(updates)
                 } else {
                     if (listMessage == "加载中…") {
                         LoadingIndicator(Modifier.align(Alignment.CenterHorizontally))

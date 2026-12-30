@@ -39,7 +39,7 @@ internal fun fetch(url: String, headers: Map<String, String> = emptyMap(), form:
     }
     http.newCall(request.build()).execute().use {
         check(it.isSuccessful) { "请求失败 ${it.code}" }
-        return it.body!!.string()
+        return it.body.string()
     }
 }
 

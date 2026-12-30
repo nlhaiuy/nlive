@@ -30,6 +30,23 @@ class UpdateState(private val context: Context, private val watching: () -> Bool
         if (release != null && Updater.authorized() && !watching()) update(manual = false)
     }
 
+    /** 设置页手动检查，结果和错误都显示出来。 */
+    suspend fun checkNow() {
+        if (busy) return
+        busy = true
+        status = "正在检查…"
+        try {
+            release = Updater.check(context)
+            status = release?.let { "发现新版本 v${it.code}" } ?: "已是最新版本"
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            status = "检查失败：${e.message}"
+        } finally {
+            busy = false
+        }
+    }
+
     suspend fun update(manual: Boolean = true) {
         val target = release ?: return
         if (busy) return

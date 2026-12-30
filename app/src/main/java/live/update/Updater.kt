@@ -11,7 +11,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
-import org.json.JSONObject
 import rikka.shizuku.Shizuku
 import java.io.File
 import java.net.HttpURLConnection
@@ -21,17 +20,26 @@ import kotlin.coroutines.resume
 data class Release(val code: Long, val url: String)
 
 object Updater {
-    private const val LATEST = "https://api.github.com/repos/nlhaiuy/nlive/releases/latest"
+    private const val REPO = "https://github.com/nlhaiuy/nlive"
+    const val DOWNLOAD_PAGE = "$REPO/releases/latest"
 
-    /** 有新版本时返回它，否则返回 null。 */
+    /** 有新版本时返回它，否则返回 null。用网页跳转取版本号，不受接口调用次数限制。 */
     suspend fun check(context: Context): Release? = withContext(Dispatchers.IO) {
-        val json = JSONObject(open(LATEST).inputStream.bufferedReader().use { it.readText() })
-        val code = json.getString("tag_name").removePrefix("v").toLong()
+        val conn = URL(DOWNLOAD_PAGE).openConnection() as HttpURLConnection
+        val location = try {
+            conn.connectTimeout = 8000
+            conn.readTimeout = 15000
+            conn.instanceFollowRedirects = false
+            check(conn.responseCode in 300..399) { "请求失败 ${conn.responseCode}" }
+            conn.getHeaderField("Location").orEmpty()
+        } finally {
+            conn.disconnect()
+        }
+        val code = location.substringAfterLast("/v").toLongOrNull() ?: error("没有读到版本号")
         val installed = PackageInfoCompat.getLongVersionCode(
             context.packageManager.getPackageInfo(context.packageName, 0)
         )
-        val url = json.getJSONArray("assets").getJSONObject(0).getString("browser_download_url")
-        if (code > installed) Release(code, url) else null
+        if (code > installed) Release(code, "$REPO/releases/download/v$code/LiveHub.apk") else null
     }
 
     suspend fun download(context: Context, release: Release): File = withContext(Dispatchers.IO) {
