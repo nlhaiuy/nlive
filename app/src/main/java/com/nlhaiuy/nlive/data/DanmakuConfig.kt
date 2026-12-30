@@ -9,7 +9,8 @@ data class DanmakuConfig(
     val area: Float = 0.6f,
     val blocked: String = "",
     val top: Float = 0f,
-    val bold: Boolean = false
+    val bold: Boolean = false,
+    val colorful: Boolean = true
 ) {
     private val rules by lazy {
         // 用空格或逗号分隔；/.../ 按正则处理
@@ -29,7 +30,8 @@ data class DanmakuConfig(
         context.getSharedPreferences("live", Context.MODE_PRIVATE).edit()
             .putFloat("dm_size", size).putFloat("dm_opacity", opacity).putFloat("dm_speed", speed)
             .putFloat("dm_area", area).putString("dm_blocked", blocked)
-            .putFloat("dm_top", top).putBoolean("dm_bold", bold).apply()
+            .putFloat("dm_top", top).putBoolean("dm_bold", bold)
+            .putBoolean("dm_colorful", colorful).apply()
     }
 
     companion object {
@@ -38,7 +40,8 @@ data class DanmakuConfig(
             return DanmakuConfig(
                 prefs.getFloat("dm_size", 16f), prefs.getFloat("dm_opacity", 1f), prefs.getFloat("dm_speed", 1f),
                 prefs.getFloat("dm_area", 0.6f), prefs.getString("dm_blocked", "").orEmpty(),
-                prefs.getFloat("dm_top", 0f), prefs.getBoolean("dm_bold", false)
+                prefs.getFloat("dm_top", 0f), prefs.getBoolean("dm_bold", false),
+                prefs.getBoolean("dm_colorful", true)
             )
         }
     }

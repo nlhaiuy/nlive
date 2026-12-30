@@ -84,6 +84,9 @@ import kotlinx.coroutines.launch
 import com.nlhaiuy.nlive.platform.LivePlatform
 import com.nlhaiuy.nlive.platform.Room
 import com.nlhaiuy.nlive.platform.platforms
+import com.nlhaiuy.nlive.platform.orderedPlatforms
+import com.nlhaiuy.nlive.data.WebDav
+import androidx.lifecycle.lifecycleScope
 import com.nlhaiuy.nlive.platform.PlayInfo
 import com.nlhaiuy.nlive.player.LivePlayer
 import com.nlhaiuy.nlive.update.UpdateState
@@ -202,6 +205,7 @@ class MainActivity : ComponentActivity() {
         var groups by remember { mutableStateOf(followStore.groups()) }
         var groupFilter by remember { mutableStateOf("") }
         var grouping by remember { mutableStateOf<String?>(null) }
+        var managing by remember { mutableStateOf(false) }
         var followQuery by remember { mutableStateOf("") }
         var removing by remember { mutableStateOf<String?>(null) }
         var clearing by remember { mutableStateOf(false) }
@@ -242,7 +246,7 @@ class MainActivity : ComponentActivity() {
                         val item = ChatItem(nextId++, it)
                         chat.add(item)
                         if (it.price > 0) superChats.add(item)
-                        if (danmakuOn && !inPip) danmakuView.add(it.text)
+                        if (danmakuOn && !inPip) danmakuView.add(it.text, it.color)
                     }
             }
         }
@@ -255,6 +259,15 @@ class MainActivity : ComponentActivity() {
             val observer = LifecycleEventObserver { _, event ->
                 val keep = prefs.getBoolean("background", false) && watching
                 if (event == Lifecycle.Event.ON_STOP) {
+                    if (settings.autoUpload) lifecycleScope.launch {
+                        try {
+                            WebDav.autoUpload(this@MainActivity)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            Toast.makeText(this@MainActivity, "自动上传失败：${e.message}", Toast.LENGTH_SHORT).show()
+                        }
+                    }
                     if (keep) player.audioOnly(true) else player.exo.pause()
                 }
                 if (event == Lifecycle.Event.ON_START) {
@@ -401,6 +414,8 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        LaunchedEffect(Unit) { if (settings.startTab == 1) select(1, platform) }
+
         LaunchedEffect(shared) {
             val text = shared ?: return@LaunchedEffect
             val link = try {
@@ -486,6 +501,40 @@ class MainActivity : ComponentActivity() {
             onDismiss = { showCategories = false }
         )
 
+        if (managing) {
+            var editing by remember { mutableStateOf<String?>(null) }
+            var name by remember { mutableStateOf("") }
+            val names = groups.filterKeys { it in follows }.values.distinct().sorted()
+            AlertDialog(
+                onDismissRequest = { managing = false },
+                title = { Text("管理分组") },
+                text = {
+                    Column {
+                        names.forEach { group ->
+                            if (editing == group) Row(verticalAlignment = Alignment.CenterVertically) {
+                                OutlinedTextField(
+                                    value = name,
+                                    onValueChange = { name = it },
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                TextButton(enabled = name.isNotBlank(), onClick = {
+                                    groups = followStore.renameGroup(group, name)
+                                    editing = null
+                                }) { Text("保存") }
+                            } else Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(group, Modifier.weight(1f))
+                                TextButton(onClick = { editing = group; name = group }) { Text("改名") }
+                                TextButton(onClick = { groups = followStore.renameGroup(group, "") }) { Text("解散") }
+                            }
+                        }
+                        if (names.isEmpty()) Text("还没有分组，长按关注卡片可以设置")
+                    }
+                },
+                confirmButton = { TextButton(onClick = { managing = false }) { Text("完成") } }
+            )
+        }
+
         removing?.let { entry ->
             AlertDialog(
                 onDismissRequest = { removing = null },
@@ -562,7 +611,7 @@ class MainActivity : ComponentActivity() {
                 if (tab != 3 && updates.status.isNotEmpty()) Text(updates.status, Modifier.padding(horizontal = 12.dp))
 
                 if (tab == 1 || tab == 2) Choices(
-                    options = platforms,
+                    options = orderedPlatforms(settings.platformOrder),
                     selected = { it == platform },
                     label = { it.name },
                     onSelect = { select(tab, it) },
@@ -645,6 +694,10 @@ class MainActivity : ComponentActivity() {
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)
                     )
+                    if (!showHistory && names.isNotEmpty()) TextButton(
+                        onClick = { managing = true },
+                        modifier = Modifier.padding(horizontal = 12.dp)
+                    ) { Text("管理分组") }
                     val empty = if (showHistory) history.isEmpty() else follows.isEmpty()
                     if (empty) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Text(

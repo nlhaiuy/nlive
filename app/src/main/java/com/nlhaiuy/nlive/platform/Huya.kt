@@ -70,7 +70,8 @@ object Huya : LivePlatform {
             data.optJSONObject("profileInfo")?.optString("nick").orEmpty(),
             data.optJSONObject("liveData")?.optString("introduction").orEmpty(),
             data.optString("liveStatus") == "ON",
-            data.optJSONObject("liveData")?.optString("screenshot").orEmpty()
+            data.optJSONObject("liveData")?.optString("screenshot").orEmpty(),
+            data.optJSONObject("liveData")?.optLong("startTime") ?: 0
         )
     }
 
@@ -124,7 +125,9 @@ object Huya : LivePlatform {
         val notice = Tars.read(message)
         val user = (notice[0] as? Map<*, *>)?.get(2) as? String ?: ""
         val text = notice[3] as? String ?: return
-        if (user != "系统消息") emit(Danmaku(user, text))
+        // tBulletFormat.iFontColor，-1 为默认
+        val color = ((notice[6] as? Map<*, *>)?.get(0) as? Long ?: 0L).toInt()
+        if (user != "系统消息") emit(Danmaku(user, text, color = color.coerceAtLeast(0)))
     }
 
     override fun danmaku(roomId: String): Flow<Danmaku> {

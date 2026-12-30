@@ -108,7 +108,8 @@ private fun parse(data: ByteArray, emit: (Danmaku) -> Unit) {
                     emit(Danmaku(user, sc.optString("message"), sc.optInt("price")))
                 } else if (json.optString("cmd").startsWith("DANMU_MSG")) {
                     val info = json.getJSONArray("info")
-                    emit(Danmaku(info.getJSONArray(2).getString(1), info.getString(1)))
+                    val color = info.getJSONArray(0).optInt(3)
+                    emit(Danmaku(info.getJSONArray(2).getString(1), info.getString(1), color = color))
                 }
             }
         }

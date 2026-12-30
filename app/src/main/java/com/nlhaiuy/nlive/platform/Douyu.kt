@@ -17,6 +17,10 @@ object Douyu : LivePlatform {
 
     private const val WEB = "https://www.douyu.com"
     private const val DID = "10000000000000000000000000001501"
+    private val colors = mapOf(
+        "1" to 0xFF0000, "2" to 0x1E87F0, "3" to 0x7AC84B, "4" to 0xFF7F00, "5" to 0x9B39F4, "6" to 0xFF69B4
+    )
+
     /** 登录后的 Cookie。 */
     @Volatile
     var login = ""
@@ -59,7 +63,10 @@ object Douyu : LivePlatform {
     override suspend fun room(roomId: String): Room = withContext(Dispatchers.IO) {
         val room = json("$WEB/betard/$roomId").getJSONObject("room")
         val live = room.optInt("show_status") == 1 && room.optInt("videoLoop") != 1
-        Room(roomId, room.getString("owner_name"), room.getString("room_name"), live, room.optString("room_pic"))
+        Room(
+            roomId, room.getString("owner_name"), room.getString("room_name"), live, room.optString("room_pic"),
+            if (live) room.optLong("show_time") else 0
+        )
     }
 
     private fun realId(roomId: String) = json("$WEB/betard/$roomId").getJSONObject("room").getString("room_id")
@@ -136,7 +143,10 @@ object Douyu : LivePlatform {
                 val message = String(data, offset + 12, length - 9)
                 if (field(message, "type") == "chatmsg") {
                     val text = field(message, "txt")
-                    if (text != null) emit(Danmaku(field(message, "nn").orEmpty(), text))
+                    if (text != null) {
+                        val color = colors[field(message, "col")] ?: 0
+                        emit(Danmaku(field(message, "nn").orEmpty(), text, color = color))
+                    }
                 } else if (field(message, "type") == "comm_chatmsg") {
                     // 醒目留言，内容嵌在 chatmsg 里，价格单位是分
                     val chat = field(message, "chatmsg").orEmpty()

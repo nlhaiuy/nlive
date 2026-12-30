@@ -23,6 +23,22 @@ class Follows(context: Context) {
         return new
     }
 
+    /** 改分组名；新名称留空表示解散该分组。 */
+    fun renameGroup(old: String, new: String): Map<String, String> {
+        val result = groups().toMutableMap()
+        result.filterValues { it == old }.keys.toList().forEach {
+            if (new.isBlank()) result.remove(it) else result[it] = new.trim()
+        }
+        prefs.edit().putString("groups", org.json.JSONObject(result as Map<*, *>).toString()).apply()
+        return result
+    }
+
+    fun addAll(entries: List<String>): List<String> {
+        val new = (load() + entries).distinct()
+        prefs.edit().putString("follows", new.joinToString(",")).apply()
+        return new
+    }
+
     fun toggle(entry: String): List<String> {
         val old = load()
         val new = if (entry in old) old - entry else listOf(entry) + old

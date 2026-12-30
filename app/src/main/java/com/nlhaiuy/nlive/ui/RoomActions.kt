@@ -28,7 +28,7 @@ import androidx.media3.ui.PlayerView
 import com.nlhaiuy.nlive.platform.LivePlatform
 import com.nlhaiuy.nlive.player.LivePlayer
 
-private fun roomUrl(platform: LivePlatform, id: String) = when (platform.key) {
+internal fun roomUrl(platform: LivePlatform, id: String) = when (platform.key) {
     "bili" -> "https://live.bilibili.com/$id"
     "douyu" -> "https://www.douyu.com/$id"
     "huya" -> "https://www.huya.com/$id"

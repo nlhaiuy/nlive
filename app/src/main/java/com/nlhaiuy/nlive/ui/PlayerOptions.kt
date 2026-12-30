@@ -46,6 +46,10 @@ fun PlayerOptions(
             Text("弹幕加粗", Modifier.weight(1f))
             Switch(config.bold, { onConfig(config.copy(bold = it)) })
         }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("彩色弹幕", Modifier.weight(1f))
+            Switch(config.colorful, { onConfig(config.copy(colorful = it)) })
+        }
         OutlinedTextField(
             value = config.blocked,
             onValueChange = { onConfig(config.copy(blocked = it)) },

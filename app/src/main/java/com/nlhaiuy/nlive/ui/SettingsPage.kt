@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import com.nlhaiuy.nlive.data.Account
 import com.nlhaiuy.nlive.data.Settings
+import com.nlhaiuy.nlive.platform.orderedPlatforms
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import kotlin.math.roundToInt
 import com.nlhaiuy.nlive.data.accounts
@@ -151,6 +152,21 @@ fun SettingsPage(
             valueRange = 12f..22f,
             modifier = Modifier.padding(horizontal = 16.dp)
         )
+        Section("主页")
+        Pick("打开应用时显示", listOf("关注", "推荐"), settings.startTab) { settings.startTab = it }
+        val order = orderedPlatforms(settings.platformOrder)
+        order.forEachIndexed { index, platform ->
+            ListItem(
+                headlineContent = { Text(platform.name) },
+                trailingContent = {
+                    if (index > 0) TextButton(onClick = {
+                        val keys = order.map { it.key }.toMutableList()
+                        keys.add(index - 1, keys.removeAt(index))
+                        settings.platformOrder = keys.joinToString(",")
+                    }) { Text("上移") }
+                }
+            )
+        }
         Section("关注")
         val intervals = listOf(0, 1, 5, 10, 30)
         Pick(
@@ -160,7 +176,13 @@ fun SettingsPage(
         ) { settings.followRefresh = intervals[it] }
         Section("数据")
         BackupItems(onRestored)
+        FollowTextItems(onRestored)
         SyncItems(onRestored)
+        ListItem(
+            headlineContent = { Text("自动上传到 WebDAV") },
+            supportingContent = { Text("离开应用时，数据有变化就用本机覆盖云端") },
+            trailingContent = { Switch(settings.autoUpload, { settings.autoUpload = it }) }
+        )
         TextButton(
             onClick = {
                 context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Updater.DOWNLOAD_PAGE)))

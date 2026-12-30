@@ -23,6 +23,13 @@ class Settings(context: Context) {
     var autoUpdate by boolean("set_auto_update", true)
     var followRefresh by int("set_follow_refresh", 0) // 分钟，0 为不自动刷新
 
+    var startTab by int("set_start_tab", 0) // 0 关注 1 推荐
+    var platformOrder by string("set_platform_order", "")
+    var autoUpload by boolean("set_auto_upload", false)
+
+    private fun string(key: String, default: String) =
+        Stored(prefs.getString(key, default).orEmpty()) { putString(key, it) }
+
     private fun int(key: String, default: Int) =
         Stored(prefs.getInt(key, default)) { putInt(key, it) }
 

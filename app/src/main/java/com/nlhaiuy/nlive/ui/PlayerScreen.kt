@@ -384,6 +384,21 @@ private fun Options(ui: PlayerUi, actions: PlayerActions, player: LivePlayer) {
     )
 }
 
+/** 已开播时长，每分钟刷新。 */
+@Composable
+private fun liveFor(startedAt: Long): String? {
+    var now by remember { mutableLongStateOf(System.currentTimeMillis() / 1000) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            now = System.currentTimeMillis() / 1000
+            delay(60_000)
+        }
+    }
+    val minutes = (now - startedAt) / 60
+    if (startedAt <= 0 || minutes < 0) return null
+    return if (minutes < 60) "开播 $minutes 分钟" else "开播 ${minutes / 60} 小时 ${minutes % 60} 分"
+}
+
 @Composable
 private fun AnchorBar(ui: PlayerUi, actions: PlayerActions) {
     Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -402,7 +417,8 @@ private fun AnchorBar(ui: PlayerUi, actions: PlayerActions) {
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                listOfNotNull(ui.meta?.title?.ifEmpty { null }, ui.platform.name).joinToString(" · "),
+                listOfNotNull(liveFor(ui.meta?.startedAt ?: 0), ui.meta?.title?.ifEmpty { null }, ui.platform.name)
+                    .joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,

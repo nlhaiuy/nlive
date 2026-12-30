@@ -2,7 +2,8 @@ package com.nlhaiuy.nlive.platform
 
 import kotlinx.coroutines.flow.Flow
 
-data class Danmaku(val user: String, val text: String, val price: Int = 0)
+/** color 为 0xRRGGBB，0 表示默认颜色。 */
+data class Danmaku(val user: String, val text: String, val price: Int = 0, val color: Int = 0)
 
 data class Stream(val url: String, val headers: Map<String, String>)
 
@@ -10,7 +11,14 @@ data class Quality(val id: Int, val name: String)
 
 data class PlayInfo(val current: Int, val qualities: List<Quality>, val lines: List<Stream>)
 
-data class Room(val id: String, val anchor: String, val title: String, val isLive: Boolean, val cover: String = "")
+data class Room(
+    val id: String,
+    val anchor: String,
+    val title: String,
+    val isLive: Boolean,
+    val cover: String = "",
+    val startedAt: Long = 0 // 开播时间（秒），未知为 0
+)
 
 data class Category(val id: String, val name: String, val group: String)
 
@@ -36,3 +44,9 @@ interface LivePlatform {
 }
 
 val platforms: List<LivePlatform> = listOf(Bilibili, Douyu, Huya, Douyin)
+
+/** 按用户保存的顺序排列，order 是逗号分隔的平台 key。 */
+fun orderedPlatforms(order: String): List<LivePlatform> {
+    val keys = order.split(',')
+    return platforms.sortedBy { platform -> keys.indexOf(platform.key).let { if (it < 0) keys.size else it } }
+}

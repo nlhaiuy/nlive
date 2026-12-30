@@ -18,13 +18,13 @@ object WebDav {
         DavAccount(
             it.getString("dav_url", "").orEmpty(),
             it.getString("dav_user", "").orEmpty(),
-            it.getString("dav_password", "").orEmpty()
+            Secret.open(it.getString("dav_password", "").orEmpty())
         )
     }
 
     fun save(context: Context, account: DavAccount) {
         prefs(context).edit().putString("dav_url", account.url.trim())
-            .putString("dav_user", account.user.trim()).putString("dav_password", account.password).apply()
+            .putString("dav_user", account.user.trim()).putString("dav_password", Secret.seal(account.password)).remove("dav_uploaded").apply()
     }
 
     private fun request(account: DavAccount): Request.Builder {
@@ -32,6 +32,18 @@ object WebDav {
         return Request.Builder()
             .url(account.url.trimEnd('/') + "/nlive-backup.json")
             .header("Authorization", Credentials.basic(account.user, account.password, Charsets.UTF_8))
+    }
+
+    /** 数据有变化时上传。本机没有关注和历史时不上传，避免新装机覆盖云端。 */
+    suspend fun autoUpload(context: Context) = withContext(Dispatchers.IO) {
+        val store = prefs(context)
+        val empty = store.getString("follows", "").isNullOrEmpty() &&
+            store.getString("history", "[]").orEmpty().length <= 2
+        if (load(context).url.isEmpty() || empty) return@withContext
+        val mark = Backup.export(context).hashCode()
+        if (store.getInt("dav_uploaded", 0) == mark) return@withContext
+        upload(context)
+        store.edit().putInt("dav_uploaded", mark).apply()
     }
 
     suspend fun upload(context: Context) = withContext(Dispatchers.IO) {

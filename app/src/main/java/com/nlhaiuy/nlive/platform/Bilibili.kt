@@ -90,7 +90,11 @@ object Bilibili : LivePlatform {
         val info = get("/room/v1/Room/get_info?room_id=${init.getLong("room_id")}")
         val anchor = get("/live_user/v1/Master/info?uid=${init.getLong("uid")}")
             .getJSONObject("info").getString("uname")
-        Room(roomId, anchor, info.getString("title"), init.getInt("live_status") == 1, image(info.optString("user_cover")))
+        val live = init.getInt("live_status") == 1
+        Room(
+            roomId, anchor, info.getString("title"), live, image(info.optString("user_cover")),
+            if (live) init.optLong("live_time") else 0
+        )
     }
 
     override suspend fun play(roomId: String, quality: Int?): PlayInfo = withContext(Dispatchers.IO) {
