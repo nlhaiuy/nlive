@@ -102,7 +102,11 @@ private fun parse(data: ByteArray, emit: (Danmaku) -> Unit) {
                 parse(InflaterInputStream(body.inputStream()).use { it.readBytes() }, emit)
             } else {
                 val json = JSONObject(String(body))
-                if (json.optString("cmd").startsWith("DANMU_MSG")) {
+                if (json.optString("cmd") == "SUPER_CHAT_MESSAGE") {
+                    val sc = json.getJSONObject("data")
+                    val user = sc.optJSONObject("user_info")?.optString("uname").orEmpty()
+                    emit(Danmaku(user, sc.optString("message"), sc.optInt("price")))
+                } else if (json.optString("cmd").startsWith("DANMU_MSG")) {
                     val info = json.getJSONArray("info")
                     emit(Danmaku(info.getJSONArray(2).getString(1), info.getString(1)))
                 }

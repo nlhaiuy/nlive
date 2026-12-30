@@ -23,6 +23,10 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import com.nlhaiuy.nlive.ui.Card
+import com.nlhaiuy.nlive.ui.ChatList
+import com.nlhaiuy.nlive.platform.Danmaku
+import com.nlhaiuy.nlive.platform.Douyin
+import com.nlhaiuy.nlive.player.PlaybackService
 import com.nlhaiuy.nlive.ui.BiliLogin
 import com.nlhaiuy.nlive.ui.CategorySheet
 import com.nlhaiuy.nlive.ui.PlayerOptions
@@ -75,12 +79,13 @@ import com.nlhaiuy.nlive.update.UpdateState
 
 class MainActivity : ComponentActivity() {
     private var inPip by mutableStateOf(false)
-    private var watching = false
+    private var watching by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val bars = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
         enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
+        Douyin.context = applicationContext
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         setContent { LiveTheme { Surface(Modifier.fillMaxSize()) { Screen() } } }
     }
@@ -88,7 +93,8 @@ class MainActivity : ComponentActivity() {
     /** 按主页键时进入小窗。 */
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        if (watching) enterPictureInPictureMode(PictureInPictureParams.Builder().build())
+        val background = getSharedPreferences("live", MODE_PRIVATE).getBoolean("background", false)
+        if (watching && !background) enterPictureInPictureMode(PictureInPictureParams.Builder().build())
     }
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
@@ -153,9 +159,16 @@ class MainActivity : ComponentActivity() {
         var playing by remember { mutableStateOf("") }
         var danmakuOn by remember { mutableStateOf(prefs.getBoolean("danmaku", true)) }
 
-        LaunchedEffect(current, playing, danmakuOn) {
+        val chat = remember { mutableStateListOf<Danmaku>() }
+        var background by remember { mutableStateOf(prefs.getBoolean("background", false)) }
+        var groups by remember { mutableStateOf(followStore.groups()) }
+        var groupFilter by remember { mutableStateOf("") }
+        var grouping by remember { mutableStateOf<String?>(null) }
+
+        LaunchedEffect(current, playing, background) {
             danmakuView.clear()
-            if (playing.isEmpty() || !danmakuOn || !current.hasDanmaku) return@LaunchedEffect
+            chat.clear()
+            if (playing.isEmpty() || !current.hasDanmaku) return@LaunchedEffect
             lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 current.danmaku(playing)
                     .retryWhen { _, _ ->
@@ -163,18 +176,27 @@ class MainActivity : ComponentActivity() {
                         delay(5000)
                         true
                     }
-                    .collect { if (!inPip) danmakuView.add(it.text) }
+                    .collect {
+                        if (chat.size >= 100) chat.removeAt(0)
+                        chat.add(it)
+                        if (danmakuOn && !inPip) danmakuView.add(it.text)
+                    }
             }
         }
+        LaunchedEffect(danmakuOn) { if (!danmakuOn) danmakuView.clear() }
 
         val updates = remember { UpdateState(this) { watching } }
         LaunchedEffect(Unit) { updates.checkOnLaunch() }
 
         DisposableEffect(Unit) {
             val observer = LifecycleEventObserver { _, event ->
-                if (event == Lifecycle.Event.ON_STOP) player.exo.pause()
+                val keep = prefs.getBoolean("background", false) && watching
+                if (event == Lifecycle.Event.ON_STOP) {
+                    if (keep) player.audioOnly(true) else player.exo.pause()
+                }
                 if (event == Lifecycle.Event.ON_START) {
-                    player.resume()
+                    player.audioOnly(false)
+                    if (!player.exo.isPlaying) player.resume()
                     refresh++ // 回到前台时刷新开播状态
                 }
             }
@@ -183,6 +205,12 @@ class MainActivity : ComponentActivity() {
                 lifecycle.removeObserver(observer)
                 player.exo.release()
             }
+        }
+
+        // 后台听声的常驻服务要在前台时启动
+        LaunchedEffect(background, watching, playing) {
+            PlaybackService.onStop = { player.exo.pause() }
+            PlaybackService.set(this@MainActivity, background && watching && playing.isNotEmpty())
         }
 
         // 播放页横屏即全屏
@@ -331,7 +359,7 @@ class MainActivity : ComponentActivity() {
                     modifier = if (inPip || full) Modifier.fillMaxSize() else Modifier.fillMaxWidth().aspectRatio(16f / 9f)
                 )
                 if (!inPip && !full) Box(Modifier.fillMaxSize()) {
-                    Column(Modifier.padding(horizontal = 16.dp)) {
+                    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             IconButton(onClick = { closePlayer() }) {
                                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
@@ -352,6 +380,7 @@ class MainActivity : ComponentActivity() {
                             Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             if (info == null) Button(onClick = { load(current, room) }) { Text("重试") }
                         }
+                        ChatList(chat, Modifier.weight(1f))
                     }
                     val entry = "${current.key}:$room"
                     HorizontalFloatingToolbar(
@@ -410,6 +439,29 @@ class MainActivity : ComponentActivity() {
             },
             onDismiss = { showCategories = false }
         )
+
+        grouping?.let { entry ->
+            var name by remember(entry) { mutableStateOf(groups[entry].orEmpty()) }
+            AlertDialog(
+                onDismissRequest = { grouping = null },
+                title = { Text("设置分组") },
+                text = {
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { name = it },
+                        label = { Text("分组名（留空为不分组）") },
+                        singleLine = true
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        groups = followStore.setGroup(entry, name)
+                        grouping = null
+                    }) { Text("保存") }
+                },
+                dismissButton = { TextButton(onClick = { grouping = null }) { Text("取消") } }
+            )
+        }
 
         Scaffold(
             topBar = { TopAppBar(title = { Text("nlive") }) },
@@ -482,6 +534,15 @@ class MainActivity : ComponentActivity() {
                         onSelect = { showHistory = it },
                         modifier = Modifier.padding(horizontal = 12.dp)
                     )
+                    val names = groups.filterKeys { it in follows }.values.distinct().sorted()
+                    if (groupFilter.isNotEmpty() && groupFilter !in names) SideEffect { groupFilter = "" }
+                    if (!showHistory && names.isNotEmpty()) Choices(
+                        options = listOf("") + names,
+                        selected = { it == groupFilter },
+                        label = { it.ifEmpty { "全部" } },
+                        onSelect = { groupFilter = it },
+                        modifier = Modifier.padding(horizontal = 12.dp)
+                    )
                     val empty = if (showHistory) history.isEmpty() else follows.isEmpty()
                     if (empty) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Text(
@@ -500,16 +561,32 @@ class MainActivity : ComponentActivity() {
                         onRemove = { history = historyStore.remove(it.key) },
                         modifier = Modifier.weight(1f)
                     ) else FollowGrid(
-                        entries = follows,
+                        entries = follows.filter { groupFilter.isEmpty() || groups[it] == groupFilter },
                         refreshKey = refresh,
                         onOpen = { target, id -> load(target, id) },
                         onRemove = { follows = followStore.toggle(it) },
+                        onLongPress = { grouping = it },
                         modifier = Modifier.weight(1f)
                     )
                 } else if (tab == 3) {
                     SettingsPage(
                         updates = updates,
                         biliLoggedIn = biliCookie.isNotEmpty(),
+                        background = background,
+                        onBackground = {
+                            background = it
+                            if (it && android.os.Build.VERSION.SDK_INT >= 33) {
+                                requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 2)
+                            }
+                            prefs.edit().putBoolean("background", it).apply()
+                        },
+                        onRestored = {
+                            follows = followStore.load()
+                            groups = followStore.groups()
+                            history = historyStore.load()
+                            config = DanmakuConfig.load(this@MainActivity)
+                            danmakuView.config = config
+                        },
                         onBiliLogin = { showLogin = true },
                         onBiliLogout = {
                             biliCookie = ""

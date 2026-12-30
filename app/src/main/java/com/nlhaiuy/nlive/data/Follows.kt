@@ -10,6 +10,19 @@ class Follows(context: Context) {
         prefs.getString("follows", "").orEmpty().split(",").filter { it.isNotEmpty() }
             .map { if (':' in it) it else "bili:$it" } // 兼容旧版只有 B站房间号的记录
 
+    /** entry -> 分组名。 */
+    fun groups(): Map<String, String> {
+        val json = org.json.JSONObject(prefs.getString("groups", "{}").orEmpty().ifEmpty { "{}" })
+        return json.keys().asSequence().associateWith { json.getString(it) }
+    }
+
+    fun setGroup(entry: String, group: String): Map<String, String> {
+        val new = groups().toMutableMap()
+        if (group.isBlank()) new.remove(entry) else new[entry] = group.trim()
+        prefs.edit().putString("groups", org.json.JSONObject(new as Map<*, *>).toString()).apply()
+        return new
+    }
+
     fun toggle(entry: String): List<String> {
         val old = load()
         val new = if (entry in old) old - entry else listOf(entry) + old

@@ -20,6 +20,9 @@ fun SettingsPage(
     biliLoggedIn: Boolean,
     onBiliLogin: () -> Unit,
     onBiliLogout: () -> Unit,
+    background: Boolean,
+    onBackground: (Boolean) -> Unit,
+    onRestored: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -69,6 +72,12 @@ fun SettingsPage(
                 }
             }
         )
+        ListItem(
+            headlineContent = { Text("后台听声") },
+            supportingContent = { Text("切到后台继续播放声音；关闭时按主页键进入小窗") },
+            trailingContent = { Switch(checked = background, onCheckedChange = onBackground) }
+        )
+        BackupItems(onRestored)
         TextButton(
             onClick = {
                 context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Updater.DOWNLOAD_PAGE)))

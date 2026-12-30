@@ -24,6 +24,7 @@ fun FollowGrid(
     refreshKey: Int,
     onOpen: (LivePlatform, String) -> Unit,
     onRemove: (String) -> Unit,
+    onLongPress: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var rooms by remember { mutableStateOf(emptyMap<String, Room>()) }
@@ -62,6 +63,7 @@ fun FollowGrid(
         cards = cards,
         onOpen = { card -> parse(card.key)?.let { onOpen(it.first, it.second) } },
         onRemove = { onRemove(it.key) },
+        onLongPress = { onLongPress(it.key) },
         modifier = modifier
     )
 }

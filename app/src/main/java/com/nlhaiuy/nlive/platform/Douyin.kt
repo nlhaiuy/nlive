@@ -8,12 +8,14 @@ import okhttp3.Request
 import org.json.JSONObject
 import org.json.JSONTokener
 
-/** 读取网页版数据。搜索和弹幕需要抖音的请求签名，暂未支持。 */
+/** 读取网页版数据。搜索需要抖音的请求签名，暂未支持。 */
 object Douyin : LivePlatform {
     override val key = "douyin"
     override val name = "抖音"
     override val canSearch = false
-    override val hasDanmaku = false
+
+    /** 弹幕要借助网页读取，需要应用 Context。 */
+    var context: android.content.Context? = null
     override val paged = false
     override val hasCategories = false
 
@@ -99,5 +101,6 @@ object Douyin : LivePlatform {
         )
     }
 
-    override fun danmaku(roomId: String): Flow<Danmaku> = emptyFlow()
+    override fun danmaku(roomId: String): Flow<Danmaku> =
+        context?.let { douyinDanmaku(it, roomId) } ?: emptyFlow()
 }

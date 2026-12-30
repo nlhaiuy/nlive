@@ -18,6 +18,7 @@ class LivePlayer(context: Context, onAllFailed: () -> Unit) {
     val exo = ExoPlayer.Builder(context)
         .setMediaSourceFactory(DefaultMediaSourceFactory(context).setDataSourceFactory(http))
         .build()
+        .apply { setWakeMode(androidx.media3.common.C.WAKE_MODE_NETWORK) }
 
     private var lines = emptyList<Stream>()
     private var index = 0
@@ -59,6 +60,13 @@ class LivePlayer(context: Context, onAllFailed: () -> Unit) {
         lines = emptyList()
         exo.stop()
         exo.clearMediaItems()
+    }
+
+    /** 后台听声时不解码画面，节省流量和电量。 */
+    fun audioOnly(enabled: Boolean) {
+        exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_VIDEO, enabled)
+            .build()
     }
 
     /** 回到前台时追到最新画面。 */

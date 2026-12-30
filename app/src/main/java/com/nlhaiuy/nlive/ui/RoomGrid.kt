@@ -1,6 +1,8 @@
 package com.nlhaiuy.nlive.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -29,7 +31,8 @@ fun RoomGrid(
     onOpen: (Card) -> Unit,
     modifier: Modifier = Modifier,
     onRemove: ((Card) -> Unit)? = null,
-    onLoadMore: (() -> Unit)? = null
+    onLoadMore: (() -> Unit)? = null,
+    onLongPress: ((Card) -> Unit)? = null
 ) {
     LazyVerticalGrid(
         columns = GridCells.Adaptive(164.dp),
@@ -39,7 +42,13 @@ fun RoomGrid(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         items(cards, key = { it.key }) { card ->
-            ElevatedCard(onClick = { onOpen(card) }, shape = RoundedCornerShape(16.dp)) {
+            ElevatedCard(
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.clip(RoundedCornerShape(16.dp)).combinedClickable(
+                    onClick = { onOpen(card) },
+                    onLongClick = onLongPress?.let { { it(card) } }
+                )
+            ) {
                 Box(
                     Modifier.fillMaxWidth().aspectRatio(16f / 9f)
                         .background(MaterialTheme.colorScheme.surfaceVariant)
