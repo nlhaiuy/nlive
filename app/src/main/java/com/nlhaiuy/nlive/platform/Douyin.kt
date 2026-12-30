@@ -2,7 +2,9 @@ package com.nlhaiuy.nlive.platform
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 import org.json.JSONObject
@@ -13,9 +15,6 @@ object Douyin : LivePlatform {
     override val key = "douyin"
     override val name = "抖音"
     override val canSearch = false
-
-    /** 弹幕要借助网页读取，需要应用 Context。 */
-    var context: android.content.Context? = null
     override val paged = false
     override val hasCategories = false
 
@@ -101,6 +100,8 @@ object Douyin : LivePlatform {
         )
     }
 
-    override fun danmaku(roomId: String): Flow<Danmaku> =
-        context?.let { douyinDanmaku(it, roomId) } ?: emptyFlow()
+    override fun danmaku(roomId: String): Flow<Danmaku> = flow {
+        val id = roomInfo(roomId).getJSONObject("room").getString("id_str")
+        emitAll(douyinDanmaku(id, cookie))
+    }.flowOn(Dispatchers.IO)
 }

@@ -25,7 +25,6 @@ import androidx.compose.ui.graphics.Color
 import com.nlhaiuy.nlive.ui.Card
 import com.nlhaiuy.nlive.ui.ChatList
 import com.nlhaiuy.nlive.platform.Danmaku
-import com.nlhaiuy.nlive.platform.Douyin
 import com.nlhaiuy.nlive.player.PlaybackService
 import com.nlhaiuy.nlive.ui.BiliLogin
 import com.nlhaiuy.nlive.ui.CategorySheet
@@ -85,7 +84,6 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val bars = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
         enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
-        Douyin.context = applicationContext
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         setContent { LiveTheme { Surface(Modifier.fillMaxSize()) { Screen() } } }
     }
