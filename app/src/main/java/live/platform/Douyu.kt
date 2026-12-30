@@ -24,19 +24,19 @@ object Douyu : LivePlatform {
     override suspend fun recommend(): List<Room> = withContext(Dispatchers.IO) {
         json("$WEB/japi/weblist/apinc/allpage/6/1").getJSONObject("data").optJSONArray("rl").objects()
             .filter { it.optInt("type") == 1 }
-            .map { Room(it.getString("rid"), it.getString("nn"), it.getString("rn"), true) }
+            .map { Room(it.getString("rid"), it.getString("nn"), it.getString("rn"), true, it.optString("rs16")) }
     }
 
     override suspend fun search(keyword: String): List<Room> = withContext(Dispatchers.IO) {
         json("$WEB/japi/search/api/searchShow?kw=${encode(keyword)}&page=1&pageSize=20")
             .getJSONObject("data").optJSONArray("relateShow").objects()
-            .map { Room(it.getString("rid"), it.getString("nickName"), it.getString("roomName"), true) }
+            .map { Room(it.getString("rid"), it.getString("nickName"), it.getString("roomName"), true, it.optString("roomSrc")) }
     }
 
     override suspend fun room(roomId: String): Room = withContext(Dispatchers.IO) {
         val room = json("$WEB/betard/$roomId").getJSONObject("room")
         val live = room.optInt("show_status") == 1 && room.optInt("videoLoop") != 1
-        Room(roomId, room.getString("owner_name"), room.getString("room_name"), live)
+        Room(roomId, room.getString("owner_name"), room.getString("room_name"), live, room.optString("room_pic"))
     }
 
     private fun realId(roomId: String) = json("$WEB/betard/$roomId").getJSONObject("room").getString("room_id")

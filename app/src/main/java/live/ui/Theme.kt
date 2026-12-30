@@ -1,0 +1,19 @@
+package live.ui
+
+import android.os.Build
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalContext
+
+/** 固定浅色；安卓 12 及以上跟随壁纸取色。 */
+@Composable
+fun LiveTheme(content: @Composable () -> Unit) {
+    val colors = if (Build.VERSION.SDK_INT >= 31) {
+        dynamicLightColorScheme(LocalContext.current)
+    } else {
+        lightColorScheme()
+    }
+    MaterialTheme(colorScheme = colors, content = content)
+}

@@ -10,7 +10,7 @@ data class Quality(val id: Int, val name: String)
 
 data class PlayInfo(val current: Int, val qualities: List<Quality>, val lines: List<Stream>)
 
-data class Room(val id: String, val anchor: String, val title: String, val isLive: Boolean)
+data class Room(val id: String, val anchor: String, val title: String, val isLive: Boolean, val cover: String = "")
 
 /** 每个直播平台实现一次。 */
 interface LivePlatform {

@@ -44,6 +44,13 @@ class LivePlayer(context: Context, onAllFailed: () -> Unit) {
         exo.playWhenReady = true
     }
 
+    /** 离开播放页时停止并清空线路。 */
+    fun stop() {
+        lines = emptyList()
+        exo.stop()
+        exo.clearMediaItems()
+    }
+
     /** 回到前台时追到最新画面。 */
     fun resume() {
         if (lines.isEmpty()) return

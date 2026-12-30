@@ -28,7 +28,7 @@ object Huya : LivePlatform {
             .getJSONObject("data").optJSONArray("datas").objects()
             .map {
                 val title = it.optString("introduction").ifEmpty { it.optString("roomName") }
-                Room(it.getString("profileRoom"), it.getString("nick"), title, true)
+                Room(it.getString("profileRoom"), it.getString("nick"), title, true, it.optString("screenshot"))
             }
     }
 
@@ -40,7 +40,7 @@ object Huya : LivePlatform {
             )
         ).getJSONObject("response").getJSONObject("1").optJSONArray("docs").objects()
             .map {
-                Room(it.getString("room_id"), it.getString("game_nick"), "", it.optBoolean("gameLiveOn"))
+                Room(it.getString("room_id"), it.getString("game_nick"), "", it.optBoolean("gameLiveOn"), it.optString("game_avatarUrl180"))
             }
     }
 
@@ -50,7 +50,8 @@ object Huya : LivePlatform {
             roomId,
             data.optJSONObject("profileInfo")?.optString("nick").orEmpty(),
             data.optJSONObject("liveData")?.optString("introduction").orEmpty(),
-            data.optString("liveStatus") == "ON"
+            data.optString("liveStatus") == "ON",
+            data.optJSONObject("liveData")?.optString("screenshot").orEmpty()
         )
     }
 

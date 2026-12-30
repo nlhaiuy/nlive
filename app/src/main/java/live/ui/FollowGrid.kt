@@ -1,12 +1,5 @@
 package live.ui
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import kotlinx.coroutines.CancellationException
@@ -26,7 +19,7 @@ private fun parse(entry: String): Pair<LivePlatform, String>? {
 
 /** 四个平台合并显示，开播的排在前面。 */
 @Composable
-fun FollowList(
+fun FollowGrid(
     entries: List<String>,
     refreshKey: Int,
     onOpen: (LivePlatform, String) -> Unit,
@@ -54,25 +47,21 @@ fun FollowList(
         }
     }
 
-    LazyColumn(modifier.fillMaxWidth()) {
-        items(entries.sortedByDescending { rooms[it]?.isLive == true }, key = { it }) { entry ->
-            val (platform, id) = parse(entry) ?: return@items
-            val room = rooms[entry]
-            ListItem(
-                headlineContent = { Text("${platform.name} · ${room?.anchor?.ifEmpty { id } ?: id}") },
-                supportingContent = {
-                    Text(
-                        when {
-                            room == null -> "状态未知"
-                            room.isLive -> "直播中 · ${room.title}"
-                            else -> "未开播"
-                        },
-                        maxLines = 1
-                    )
-                },
-                trailingContent = { TextButton(onClick = { onRemove(entry) }) { Text("取消") } },
-                modifier = Modifier.clickable { onOpen(platform, id) }
-            )
+    val cards = entries.mapNotNull { entry ->
+        val (platform, id) = parse(entry) ?: return@mapNotNull null
+        val room = rooms[entry]
+        val state = when {
+            room == null -> "状态未知"
+            room.isLive -> "直播中"
+            else -> "未开播"
         }
-    }
+        Card(entry, room ?: Room(id, id, "", false), "${platform.name} · $state")
+    }.sortedByDescending { it.room.isLive }
+
+    RoomGrid(
+        cards = cards,
+        onOpen = { card -> parse(card.key)?.let { onOpen(it.first, it.second) } },
+        onRemove = { onRemove(it.key) },
+        modifier = modifier
+    )
 }

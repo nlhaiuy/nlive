@@ -29,6 +29,9 @@ object Douyin : LivePlatform {
 
     private fun get(url: String) = fetch(url, mapOf("Referer" to "$WEB/", "Cookie" to cookie))
 
+    private fun cover(json: JSONObject) =
+        json.optJSONObject("cover")?.optJSONArray("url_list")?.optString(0).orEmpty()
+
     override suspend fun recommend(): List<Room> = withContext(Dispatchers.IO) {
         val url = "$WEB/webcast/feed/?aid=6383&app_name=douyin_web&need_map=1&is_draw=1" +
             "&inner_from_drawer=0&enter_source=web_homepage_hot_web_live_card" +
@@ -37,7 +40,8 @@ object Douyin : LivePlatform {
             val data = it.optJSONObject("data") ?: return@mapNotNull null
             val owner = data.optJSONObject("owner") ?: return@mapNotNull null
             val id = owner.optString("web_rid")
-            if (id.isEmpty()) null else Room(id, owner.optString("nickname"), data.optString("title"), true)
+            if (id.isEmpty()) null
+            else Room(id, owner.optString("nickname"), data.optString("title"), true, cover(data))
         }
     }
 
@@ -65,7 +69,7 @@ object Douyin : LivePlatform {
     private fun toRoom(roomId: String, info: JSONObject): Room {
         val room = info.getJSONObject("room")
         val anchor = info.optJSONObject("anchor")?.optString("nickname").orEmpty()
-        return Room(roomId, anchor, room.optString("title"), room.optInt("status") == 2)
+        return Room(roomId, anchor, room.optString("title"), room.optInt("status") == 2, cover(room))
     }
 
     override suspend fun room(roomId: String): Room = withContext(Dispatchers.IO) {

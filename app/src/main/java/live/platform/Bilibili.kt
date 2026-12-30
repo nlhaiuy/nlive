@@ -39,11 +39,16 @@ object Bilibili : LivePlatform {
         return "$full&w_rid=${md5(full + key)}"
     }
 
+    private fun image(url: String) = when {
+        url.startsWith("//") -> "https:$url"
+        else -> url.replace("http://", "https://")
+    }
+
     override suspend fun recommend(): List<Room> = withContext(Dispatchers.IO) {
         val cookie = "buvid3=${buvid()}"
         val query = signed("page=1&page_size=30&platform=web&sort=online", cookie)
         get("/xlive/web-interface/v1/second/getListByArea?$query", cookie).optJSONArray("list").objects()
-            .map { Room(it.getString("roomid"), it.getString("uname"), it.getString("title"), true) }
+            .map { Room(it.getString("roomid"), it.getString("uname"), it.getString("title"), true, image(it.optString("cover"))) }
     }
 
     override suspend fun search(keyword: String): List<Room> = withContext(Dispatchers.IO) {
@@ -53,7 +58,8 @@ object Bilibili : LivePlatform {
         ).optJSONObject("result")
         result?.optJSONArray("live_room").objects().map {
             val title = it.getString("title").replace(Regex("<[^>]*>"), "")
-            Room(it.getString("roomid"), it.getString("uname"), title, true)
+            val cover = it.optString("user_cover").ifEmpty { it.optString("cover") }
+            Room(it.getString("roomid"), it.getString("uname"), title, true, image(cover))
         }
     }
 
@@ -62,7 +68,7 @@ object Bilibili : LivePlatform {
         val info = get("/room/v1/Room/get_info?room_id=${init.getLong("room_id")}")
         val anchor = get("/live_user/v1/Master/info?uid=${init.getLong("uid")}")
             .getJSONObject("info").getString("uname")
-        Room(roomId, anchor, info.getString("title"), init.getInt("live_status") == 1)
+        Room(roomId, anchor, info.getString("title"), init.getInt("live_status") == 1, image(info.optString("user_cover")))
     }
 
     override suspend fun play(roomId: String, quality: Int?): PlayInfo = withContext(Dispatchers.IO) {
