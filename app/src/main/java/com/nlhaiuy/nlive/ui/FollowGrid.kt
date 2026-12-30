@@ -12,9 +12,35 @@ import com.nlhaiuy.nlive.platform.LivePlatform
 import com.nlhaiuy.nlive.platform.Room
 import com.nlhaiuy.nlive.platform.platforms
 
-private fun parse(entry: String): Pair<LivePlatform, String>? {
+internal fun parseEntry(entry: String): Pair<LivePlatform, String>? {
     val platform = platforms.firstOrNull { it.key == entry.substringBefore(':') } ?: return null
     return platform to entry.substringAfter(':')
+}
+
+/** 并发查询关注房间的开播状态。 */
+@Composable
+internal fun rememberFollowRooms(entries: List<String>, refreshKey: Int): Map<String, Room> {
+    var rooms by remember { mutableStateOf(emptyMap<String, Room>()) }
+
+    LaunchedEffect(entries, refreshKey) {
+        val limit = Semaphore(4)
+        rooms = coroutineScope {
+            entries.map { entry ->
+                async {
+                    limit.withPermit {
+                        try {
+                            parseEntry(entry)?.let { (platform, id) -> entry to platform.room(id) }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            null
+                        }
+                    }
+                }
+            }.awaitAll().filterNotNull().toMap()
+        }
+    }
+    return rooms
 }
 
 /** 四个平台合并显示，开播的排在前面。 */
@@ -27,29 +53,10 @@ fun FollowGrid(
     onLongPress: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var rooms by remember { mutableStateOf(emptyMap<String, Room>()) }
-
-    LaunchedEffect(entries, refreshKey) {
-        val limit = Semaphore(4)
-        rooms = coroutineScope {
-            entries.map { entry ->
-                async {
-                    limit.withPermit {
-                        try {
-                            parse(entry)?.let { (platform, id) -> entry to platform.room(id) }
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            null
-                        }
-                    }
-                }
-            }.awaitAll().filterNotNull().toMap()
-        }
-    }
+    val rooms = rememberFollowRooms(entries, refreshKey)
 
     val cards = entries.mapNotNull { entry ->
-        val (platform, id) = parse(entry) ?: return@mapNotNull null
+        val (platform, id) = parseEntry(entry) ?: return@mapNotNull null
         val room = rooms[entry]
         val state = when {
             room == null -> "状态未知"
@@ -61,7 +68,7 @@ fun FollowGrid(
 
     RoomGrid(
         cards = cards,
-        onOpen = { card -> parse(card.key)?.let { onOpen(it.first, it.second) } },
+        onOpen = { card -> parseEntry(card.key)?.let { onOpen(it.first, it.second) } },
         onRemove = { onRemove(it.key) },
         onLongPress = { onLongPress(it.key) },
         modifier = modifier

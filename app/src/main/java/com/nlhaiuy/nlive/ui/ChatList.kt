@@ -3,38 +3,69 @@ package com.nlhaiuy.nlive.ui
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.nlhaiuy.nlive.platform.Danmaku
+import kotlinx.coroutines.launch
 
-/** 聊天列表，最新的在底部；醒目留言单独高亮。 */
+data class ChatItem(val id: Long, val message: Danmaku)
+
+/** 聊天列表，最新的在底部。上滑时暂停自动滚动；醒目留言单独高亮。 */
 @Composable
-fun ChatList(messages: List<Danmaku>, modifier: Modifier = Modifier) {
-    LazyColumn(
-        modifier.fillMaxWidth(),
-        reverseLayout = true,
-        contentPadding = PaddingValues(top = 8.dp, bottom = 96.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        items(messages.asReversed()) { item ->
-            if (item.price > 0) {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(Modifier.padding(10.dp)) {
-                        Text("${item.user} · ￥${item.price}", style = MaterialTheme.typography.labelLarge)
-                        Text(item.text)
+fun ChatList(items: List<ChatItem>, emptyText: String, modifier: Modifier = Modifier) {
+    val state = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    var paused by remember { mutableStateOf(false) }
+
+    LaunchedEffect(state.isScrollInProgress) {
+        if (!state.isScrollInProgress) paused = state.firstVisibleItemIndex > 0
+    }
+    LaunchedEffect(items.lastOrNull()?.id) {
+        if (!paused && !state.isScrollInProgress && items.isNotEmpty()) state.scrollToItem(0)
+    }
+
+    Box(modifier.fillMaxSize()) {
+        if (items.isEmpty()) Text(
+            emptyText,
+            Modifier.align(Alignment.Center),
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            state = state,
+            reverseLayout = true,
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 88.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            items(items.asReversed(), key = { it.id }) { (_, item) ->
+                if (item.price > 0) {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(Modifier.padding(10.dp)) {
+                            Text("${item.user} · ￥${item.price}", style = MaterialTheme.typography.labelLarge)
+                            Text(item.text)
+                        }
                     }
+                } else {
+                    Text(
+                        if (item.user.isEmpty()) item.text else "${item.user}：${item.text}",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
                 }
-            } else {
-                Text(
-                    if (item.user.isEmpty()) item.text else "${item.user}：${item.text}",
-                    style = MaterialTheme.typography.bodyMedium
-                )
             }
         }
+        if (paused) SmallExtendedFloatingActionButton(
+            onClick = {
+                paused = false
+                scope.launch { state.scrollToItem(0) }
+            },
+            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 88.dp)
+        ) { Text("↓ 有新消息") }
     }
 }

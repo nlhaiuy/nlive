@@ -23,18 +23,19 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import com.nlhaiuy.nlive.ui.Card
-import com.nlhaiuy.nlive.ui.ChatList
 import com.nlhaiuy.nlive.platform.Danmaku
 import com.nlhaiuy.nlive.player.PlaybackService
 import com.nlhaiuy.nlive.ui.BiliLogin
 import com.nlhaiuy.nlive.ui.CategorySheet
-import com.nlhaiuy.nlive.ui.PlayerOptions
 import com.nlhaiuy.nlive.data.DanmakuConfig
 import com.nlhaiuy.nlive.data.History
 import com.nlhaiuy.nlive.data.parseLink
 import com.nlhaiuy.nlive.platform.Bilibili
 import com.nlhaiuy.nlive.platform.Category
-import com.nlhaiuy.nlive.player.attachGestures
+import com.nlhaiuy.nlive.ui.ChatItem
+import com.nlhaiuy.nlive.ui.PlayerActions
+import com.nlhaiuy.nlive.ui.PlayerScreen
+import com.nlhaiuy.nlive.ui.PlayerUi
 import android.webkit.CookieManager
 import android.widget.Toast
 import androidx.compose.material.icons.filled.MoreVert
@@ -143,7 +144,7 @@ class MainActivity : ComponentActivity() {
         var hasMore by remember { mutableStateOf(false) }
         var listTitle by remember { mutableStateOf("") }
         var showCategories by remember { mutableStateOf(false) }
-        var showOptions by remember { mutableStateOf(false) }
+        var meta by remember { mutableStateOf<Room?>(null) }
         var showLogin by remember { mutableStateOf(false) }
         var biliCookie by remember { mutableStateOf(prefs.getString("bili_cookie", "").orEmpty()) }
         var line by remember { mutableIntStateOf(0) }
@@ -157,7 +158,9 @@ class MainActivity : ComponentActivity() {
         var playing by remember { mutableStateOf("") }
         var danmakuOn by remember { mutableStateOf(prefs.getBoolean("danmaku", true)) }
 
-        val chat = remember { mutableStateListOf<Danmaku>() }
+        val chat = remember { mutableStateListOf<ChatItem>() }
+        val superChats = remember { mutableStateListOf<ChatItem>() }
+        var nextId by remember { mutableLongStateOf(0L) }
         var background by remember { mutableStateOf(prefs.getBoolean("background", false)) }
         var groups by remember { mutableStateOf(followStore.groups()) }
         var groupFilter by remember { mutableStateOf("") }
@@ -166,6 +169,7 @@ class MainActivity : ComponentActivity() {
         LaunchedEffect(current, playing, background) {
             danmakuView.clear()
             chat.clear()
+            superChats.clear()
             if (playing.isEmpty() || !current.hasDanmaku) return@LaunchedEffect
             lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 current.danmaku(playing)
@@ -176,7 +180,9 @@ class MainActivity : ComponentActivity() {
                     }
                     .collect {
                         if (chat.size >= 100) chat.removeAt(0)
-                        chat.add(it)
+                        val item = ChatItem(nextId++, it)
+                        chat.add(item)
+                        if (it.price > 0) superChats.add(item)
                         if (danmakuOn && !inPip) danmakuView.add(it.text)
                     }
             }
@@ -229,6 +235,7 @@ class MainActivity : ComponentActivity() {
                 playing = ""
                 info = null
                 watching = false
+                meta = null
             }
             current = target
             room = id
@@ -245,6 +252,7 @@ class MainActivity : ComponentActivity() {
                     scope.launch {
                         runCatching { target.room(id) }.onSuccess {
                             history = historyStore.add("${target.key}:$id", it)
+                            if (current == target && room == id) meta = it
                         }
                     }
                     val edit = prefs.edit().putString("platform", target.key)
@@ -333,97 +341,46 @@ class MainActivity : ComponentActivity() {
         }
 
         if (playerOpen) {
-            Column(
-                when {
-                    full || inPip -> Modifier.fillMaxSize().background(Color.Black)
-                    else -> Modifier.fillMaxSize().safeDrawingPadding()
-                }
-            ) {
-                AndroidView(
-                    factory = {
-                        PlayerView(it).apply {
-                            this.player = player.exo
-                            (danmakuView.parent as? ViewGroup)?.removeView(danmakuView)
-                            overlayFrameLayout?.addView(danmakuView)
-                            setFullscreenButtonClickListener { toggleFullscreen() }
-                            attachGestures(this)
-                        }
+            val entry = "${current.key}:$room"
+            PlayerScreen(
+                ui = PlayerUi(
+                    platform = current,
+                    roomId = room,
+                    meta = meta,
+                    info = info,
+                    message = message,
+                    line = line,
+                    full = full,
+                    inPip = inPip,
+                    followed = entry in follows,
+                    danmakuOn = danmakuOn,
+                    sleepMinutes = sleepMinutes,
+                    config = config
+                ),
+                actions = PlayerActions(
+                    back = { closePlayer() },
+                    reload = { load(current, room) },
+                    quality = { load(current, room, it) },
+                    fullscreen = { toggleFullscreen() },
+                    pip = { enterPictureInPictureMode(PictureInPictureParams.Builder().build()) },
+                    follow = { follows = followStore.toggle(entry) },
+                    danmaku = {
+                        danmakuOn = !danmakuOn
+                        prefs.edit().putBoolean("danmaku", danmakuOn).apply()
                     },
-                    update = {
-                        it.useController = !inPip
-                        danmakuView.visibility = if (inPip) View.GONE else View.VISIBLE
+                    sleep = { sleepMinutes = it },
+                    config = {
+                        config = it
+                        it.save(this@MainActivity)
+                        danmakuView.config = it
                     },
-                    onRelease = { it.player = null },
-                    modifier = if (inPip || full) Modifier.fillMaxSize() else Modifier.fillMaxWidth().aspectRatio(16f / 9f)
-                )
-                if (!inPip && !full) Box(Modifier.fillMaxSize()) {
-                    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(onClick = { closePlayer() }) {
-                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
-                            }
-                            Text("${current.name} · $room", style = MaterialTheme.typography.titleLarge)
-                        }
-                        info?.let { playInfo ->
-                            Choices(
-                                options = playInfo.qualities,
-                                selected = { it.id == playInfo.current },
-                                label = { it.name },
-                                onSelect = { load(current, room, it.id) }
-                            )
-                        }
-                        if (message == "加载中…") {
-                            LoadingIndicator(Modifier.align(Alignment.CenterHorizontally))
-                        } else {
-                            Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            if (info == null) Button(onClick = { load(current, room) }) { Text("重试") }
-                        }
-                        ChatList(chat, Modifier.weight(1f))
-                    }
-                    val entry = "${current.key}:$room"
-                    HorizontalFloatingToolbar(
-                        expanded = true,
-                        modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp)
-                    ) {
-                        IconToggleButton(
-                            checked = entry in follows,
-                            onCheckedChange = { follows = followStore.toggle(entry) }
-                        ) {
-                            Icon(
-                                if (entry in follows) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                                contentDescription = "关注"
-                            )
-                        }
-                        if (current.hasDanmaku) FilledIconToggleButton(
-                            checked = danmakuOn,
-                            onCheckedChange = {
-                                danmakuOn = it
-                                prefs.edit().putBoolean("danmaku", it).apply()
-                            }
-                        ) { Text("弹") }
-                        IconButton(onClick = { load(current, room) }) {
-                            Icon(Icons.Filled.Refresh, contentDescription = "刷新")
-                        }
-                        TextButton(onClick = { toggleFullscreen() }) { Text("全屏") }
-                        IconButton(onClick = { showOptions = true }) {
-                            Icon(Icons.Filled.MoreVert, contentDescription = "更多")
-                        }
-                    }
-                }
-            }
-            if (showOptions && !full && !inPip) PlayerOptions(
-                lineCount = if (info != null) player.lineCount else 0,
-                line = line,
-                onLine = { player.select(it) },
-                sleepMinutes = sleepMinutes,
-                onSleep = { sleepMinutes = it },
-                config = config,
-                onConfig = {
-                    config = it
-                    it.save(this@MainActivity)
-                    danmakuView.config = it
-                },
-                onDismiss = { showOptions = false }
+                    open = { target, id -> load(target, id) }
+                ),
+                player = player,
+                danmakuView = danmakuView,
+                chat = chat,
+                superChats = superChats,
+                follows = follows
             )
             return
         }

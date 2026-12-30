@@ -1,0 +1,384 @@
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+
+package com.nlhaiuy.nlive.ui
+
+import android.view.View
+import android.view.ViewGroup
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.Player
+import androidx.media3.ui.PlayerView
+import coil3.compose.AsyncImage
+import com.nlhaiuy.nlive.R
+import com.nlhaiuy.nlive.danmaku.DanmakuView
+import com.nlhaiuy.nlive.data.DanmakuConfig
+import com.nlhaiuy.nlive.platform.LivePlatform
+import com.nlhaiuy.nlive.platform.PlayInfo
+import com.nlhaiuy.nlive.platform.Room
+import com.nlhaiuy.nlive.player.LivePlayer
+import kotlinx.coroutines.delay
+
+/** 播放页需要的状态。 */
+data class PlayerUi(
+    val platform: LivePlatform,
+    val roomId: String,
+    val meta: Room?,
+    val info: PlayInfo?,
+    val message: String,
+    val line: Int,
+    val full: Boolean,
+    val inPip: Boolean,
+    val followed: Boolean,
+    val danmakuOn: Boolean,
+    val sleepMinutes: Int,
+    val config: DanmakuConfig
+)
+
+/** 播放页的操作。 */
+class PlayerActions(
+    val back: () -> Unit,
+    val reload: () -> Unit,
+    val quality: (Int) -> Unit,
+    val fullscreen: () -> Unit,
+    val pip: () -> Unit,
+    val follow: () -> Unit,
+    val danmaku: () -> Unit,
+    val sleep: (Int) -> Unit,
+    val config: (DanmakuConfig) -> Unit,
+    val open: (LivePlatform, String) -> Unit
+)
+
+private val sleepChoices = listOf(0, 15, 30, 60, 90)
+private fun sleepLabel(minutes: Int) = if (minutes == 0) "不定时" else "$minutes 分钟后关闭"
+
+@Composable
+fun PlayerScreen(
+    ui: PlayerUi,
+    actions: PlayerActions,
+    player: LivePlayer,
+    danmakuView: DanmakuView,
+    chat: List<ChatItem>,
+    superChats: List<ChatItem>,
+    follows: List<String>
+) {
+    var controls by remember { mutableStateOf(true) }
+    var touched by remember { mutableIntStateOf(0) }
+    var menuOpen by remember { mutableStateOf(false) }
+    var locked by remember { mutableStateOf(false) }
+    var panel by remember { mutableStateOf(false) }
+    var paused by remember { mutableStateOf(!player.exo.playWhenReady) }
+    val landscape = ui.full
+
+    DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                paused = !playWhenReady
+            }
+        }
+        player.exo.addListener(listener)
+        onDispose { player.exo.removeListener(listener) }
+    }
+    LaunchedEffect(controls, touched, menuOpen) {
+        if (controls && !menuOpen) {
+            delay(4000)
+            controls = false
+        }
+    }
+    LaunchedEffect(landscape) {
+        if (!landscape) locked = false
+    }
+    BackHandler(enabled = locked) { controls = true }
+    BackHandler(enabled = panel && !locked) { panel = false }
+
+    fun togglePlay() {
+        if (player.exo.playWhenReady) player.exo.pause() else player.resume()
+    }
+
+    Column(
+        when {
+            ui.full || ui.inPip -> Modifier.fillMaxSize().background(Color.Black)
+            else -> Modifier.fillMaxSize().safeDrawingPadding()
+        }
+    ) {
+        Box(
+            (if (ui.full || ui.inPip) Modifier.fillMaxSize() else Modifier.fillMaxWidth().aspectRatio(16f / 9f))
+                .background(Color.Black)
+        ) {
+            AndroidView(
+                factory = {
+                    PlayerView(it).apply {
+                        this.player = player.exo
+                        useController = false
+                        (danmakuView.parent as? ViewGroup)?.removeView(danmakuView)
+                        overlayFrameLayout?.addView(danmakuView)
+                    }
+                },
+                update = { danmakuView.visibility = if (ui.inPip || !ui.danmakuOn) View.GONE else View.VISIBLE },
+                onRelease = { it.player = null },
+                modifier = Modifier.fillMaxSize()
+            )
+            if (!ui.inPip) {
+                VideoGestures(
+                    onTap = {
+                        if (panel) panel = false else controls = !controls
+                    },
+                    onDoubleTap = { if (!locked) togglePlay() }
+                )
+                // 锁定时盖住手势层，只响应单击
+                if (locked) Box(Modifier.fillMaxSize().clickable { controls = !controls })
+
+                if (ui.message == "加载中…") LoadingIndicator(Modifier.align(Alignment.Center))
+                else if (ui.info == null) Column(
+                    Modifier.align(Alignment.Center),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(ui.message, color = Color.White)
+                    Button(onClick = actions.reload) { Text("重试") }
+                }
+
+                AnimatedVisibility(controls, Modifier.fillMaxSize(), enter = fadeIn(), exit = fadeOut()) {
+                    Box(Modifier.fillMaxSize().then(if (ui.full) Modifier.displayCutoutPadding() else Modifier)) {
+                        if (locked) {
+                            FilledTonalIconButton(
+                                onClick = { locked = false },
+                                modifier = Modifier.align(Alignment.CenterStart).padding(16.dp)
+                            ) { Icon(Icons.Filled.Lock, contentDescription = "解锁") }
+                        } else {
+                            Row(
+                                Modifier.align(Alignment.TopStart).fillMaxWidth().background(Color(0x66000000)),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                IconButton(onClick = if (ui.full) actions.fullscreen else actions.back) {
+                                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回", tint = Color.White)
+                                }
+                                Text(
+                                    if (ui.full) ui.meta?.let { "${it.title} · ${it.anchor}" }.orEmpty() else "",
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                if (ui.full) {
+                                    IconButton(onClick = actions.follow) {
+                                        Icon(
+                                            if (ui.followed) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                                            "关注",
+                                            tint = Color.White
+                                        )
+                                    }
+                                    VideoMenu(
+                                        if (ui.sleepMinutes == 0) "定时" else "${ui.sleepMinutes}分",
+                                        sleepChoices, ::sleepLabel, actions.sleep
+                                    ) { menuOpen = it }
+                                }
+                                IconButton(onClick = { panel = true; controls = false }) {
+                                    Icon(Icons.Filled.Settings, "设置", tint = Color.White)
+                                }
+                            }
+                            if (ui.full) {
+                                FilledTonalIconButton(
+                                    onClick = { locked = true },
+                                    modifier = Modifier.align(Alignment.CenterStart).padding(16.dp)
+                                ) { Icon(painterResource(R.drawable.ic_lock_open), "锁定") }
+                                Box(Modifier.align(Alignment.CenterEnd).padding(16.dp)) {
+                                    VideoButton(R.drawable.ic_pip, "小窗", actions.pip)
+                                }
+                            }
+                            Row(
+                                Modifier.align(Alignment.BottomStart).fillMaxWidth().background(Color(0x66000000)),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                IconButton(onClick = { togglePlay(); touched++ }) {
+                                    if (paused) Icon(Icons.Filled.PlayArrow, "播放", tint = Color.White)
+                                    else Icon(painterResource(R.drawable.ic_pause), "暂停", tint = Color.White)
+                                }
+                                IconButton(onClick = actions.reload) {
+                                    Icon(Icons.Filled.Refresh, "刷新", tint = Color.White)
+                                }
+                                if (ui.full && ui.platform.hasDanmaku) TextButton(onClick = actions.danmaku) {
+                                    Text(if (ui.danmakuOn) "弹 开" else "弹 关", color = Color.White)
+                                }
+                                Spacer(Modifier.weight(1f))
+                                ui.info?.let { info ->
+                                    VideoMenu(
+                                        info.qualities.firstOrNull { it.id == info.current }?.name ?: "清晰度",
+                                        info.qualities, { it.name }, { actions.quality(it.id) }
+                                    ) { menuOpen = it }
+                                    if (player.lineCount > 1) VideoMenu(
+                                        "线路${ui.line + 1}",
+                                        (0 until player.lineCount).toList(),
+                                        { "线路${it + 1}" },
+                                        { player.select(it) }
+                                    ) { menuOpen = it }
+                                }
+                                VideoButton(
+                                    if (ui.full) R.drawable.ic_fullscreen_exit else R.drawable.ic_fullscreen,
+                                    "全屏",
+                                    actions.fullscreen
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // 全屏时设置从右侧滑出
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = panel && ui.full,
+                    modifier = Modifier.align(Alignment.CenterEnd),
+                    enter = slideInHorizontally { it },
+                    exit = slideOutHorizontally { it }
+                ) {
+                    Surface(Modifier.width(320.dp).fillMaxHeight()) { Options(ui, actions, player) }
+                }
+            }
+        }
+
+        if (!ui.full && !ui.inPip) {
+            AnchorBar(ui, actions)
+            var tab by remember { mutableIntStateOf(0) }
+            SecondaryTabRow(selectedTabIndex = tab) {
+                listOf("聊天", "醒目留言", "关注").forEachIndexed { index, title ->
+                    Tab(selected = tab == index, onClick = { tab = index }, text = { Text(title) })
+                }
+            }
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                when (tab) {
+                    0 -> ChatList(
+                        chat,
+                        if (ui.platform.hasDanmaku) "还没有弹幕" else "${ui.platform.name}暂不支持弹幕"
+                    )
+                    1 -> ChatList(superChats, "暂无醒目留言（目前只支持 B站）")
+                    else -> LiveFollows(follows, actions.open)
+                }
+                HorizontalFloatingToolbar(
+                    expanded = true,
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp)
+                ) {
+                    if (ui.platform.hasDanmaku) FilledIconToggleButton(
+                        checked = ui.danmakuOn,
+                        onCheckedChange = { actions.danmaku() }
+                    ) { Text("弹") }
+                    IconButton(onClick = { panel = true }) { Icon(Icons.Filled.Settings, "设置") }
+                    var sleepOpen by remember { mutableStateOf(false) }
+                    Box {
+                        IconButton(onClick = { sleepOpen = true }) {
+                            Icon(painterResource(R.drawable.ic_timer), "定时关闭")
+                        }
+                        DropdownMenu(expanded = sleepOpen, onDismissRequest = { sleepOpen = false }) {
+                            sleepChoices.forEach {
+                                DropdownMenuItem(
+                                    text = { Text((if (it == ui.sleepMinutes) "✓ " else "") + sleepLabel(it)) },
+                                    onClick = {
+                                        sleepOpen = false
+                                        actions.sleep(it)
+                                    }
+                                )
+                            }
+                        }
+                    }
+                    IconButton(onClick = actions.pip) { Icon(painterResource(R.drawable.ic_pip), "小窗") }
+                }
+            }
+        }
+    }
+
+    if (panel && !ui.full && !ui.inPip) ModalBottomSheet(onDismissRequest = { panel = false }) {
+        Options(ui, actions, player)
+    }
+}
+
+@Composable
+private fun Options(ui: PlayerUi, actions: PlayerActions, player: LivePlayer) {
+    PlayerOptions(
+        info = ui.info,
+        onQuality = actions.quality,
+        lineCount = if (ui.info != null) player.lineCount else 0,
+        line = ui.line,
+        onLine = { player.select(it) },
+        config = ui.config,
+        onConfig = actions.config
+    )
+}
+
+@Composable
+private fun AnchorBar(ui: PlayerUi, actions: PlayerActions) {
+    Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        AsyncImage(
+            model = ui.meta?.cover?.ifEmpty { null },
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.size(44.dp).clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+        )
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+            Text(
+                ui.meta?.anchor?.ifEmpty { ui.roomId } ?: ui.roomId,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                listOfNotNull(ui.meta?.title?.ifEmpty { null }, ui.platform.name).joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        FilledTonalButton(onClick = actions.follow) { Text(if (ui.followed) "已关注" else "关注") }
+    }
+}
+
+/** 正在直播的关注主播，点一下直接换台。 */
+@Composable
+private fun LiveFollows(follows: List<String>, onOpen: (LivePlatform, String) -> Unit) {
+    val rooms = rememberFollowRooms(follows, 0)
+    val live = follows.filter { rooms[it]?.isLive == true }
+    Box(Modifier.fillMaxSize()) {
+        if (live.isEmpty()) Text(
+            "没有正在直播的关注",
+            Modifier.align(Alignment.Center),
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 88.dp)) {
+            items(live, key = { it }) { entry ->
+                val (platform, id) = parseEntry(entry) ?: return@items
+                val room = rooms.getValue(entry)
+                ListItem(
+                    headlineContent = { Text("${platform.name} · ${room.anchor.ifEmpty { id }}") },
+                    supportingContent = { Text(room.title, maxLines = 1) },
+                    modifier = Modifier.clickable { onOpen(platform, id) }
+                )
+            }
+        }
+    }
+}

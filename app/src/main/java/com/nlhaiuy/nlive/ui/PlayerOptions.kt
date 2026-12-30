@@ -8,43 +8,42 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.nlhaiuy.nlive.data.DanmakuConfig
+import com.nlhaiuy.nlive.platform.PlayInfo
 
-/** 播放页的“更多”面板：线路、定时关闭、弹幕设置。 */
-@OptIn(ExperimentalMaterial3Api::class)
+/** 清晰度、线路、弹幕设置。竖屏放在底部面板，全屏放在右侧面板。 */
 @Composable
 fun PlayerOptions(
+    info: PlayInfo?,
+    onQuality: (Int) -> Unit,
     lineCount: Int,
     line: Int,
     onLine: (Int) -> Unit,
-    sleepMinutes: Int,
-    onSleep: (Int) -> Unit,
     config: DanmakuConfig,
     onConfig: (DanmakuConfig) -> Unit,
-    onDismiss: () -> Unit
+    modifier: Modifier = Modifier
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp)) {
-            if (lineCount > 1) {
-                Text("线路", style = MaterialTheme.typography.titleMedium)
-                Choices((0 until lineCount).toList(), { it == line }, { "线路${it + 1}" }, onLine)
-            }
-            Text("定时关闭", style = MaterialTheme.typography.titleMedium)
-            Choices(listOf(0, 15, 30, 60, 90), { it == sleepMinutes }, { if (it == 0) "关" else "${it}分" }, onSleep)
-
-            Text("弹幕字号 ${config.size.toInt()}", Modifier.padding(top = 12.dp))
-            Slider(config.size, { onConfig(config.copy(size = it)) }, valueRange = 12f..28f)
-            Text("不透明度 ${(config.opacity * 100).toInt()}%")
-            Slider(config.opacity, { onConfig(config.copy(opacity = it)) }, valueRange = 0.2f..1f)
-            Text("滚动速度 ${"%.1f".format(config.speed)}x")
-            Slider(config.speed, { onConfig(config.copy(speed = it)) }, valueRange = 0.5f..2f)
-            Text("显示区域 ${(config.area * 100).toInt()}%")
-            Slider(config.area, { onConfig(config.copy(area = it)) }, valueRange = 0.25f..1f)
-            OutlinedTextField(
-                value = config.blocked,
-                onValueChange = { onConfig(config.copy(blocked = it)) },
-                label = { Text("屏蔽词（空格或逗号分隔）") },
-                modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp)
-            )
+    Column(modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp)) {
+        if (info != null && info.qualities.isNotEmpty()) {
+            Text("清晰度", style = MaterialTheme.typography.titleMedium)
+            Choices(info.qualities, { it.id == info.current }, { it.name }, { onQuality(it.id) })
         }
+        if (lineCount > 1) {
+            Text("线路", style = MaterialTheme.typography.titleMedium)
+            Choices((0 until lineCount).toList(), { it == line }, { "线路${it + 1}" }, onLine)
+        }
+        Text("弹幕字号 ${config.size.toInt()}", Modifier.padding(top = 12.dp))
+        Slider(config.size, { onConfig(config.copy(size = it)) }, valueRange = 12f..28f)
+        Text("不透明度 ${(config.opacity * 100).toInt()}%")
+        Slider(config.opacity, { onConfig(config.copy(opacity = it)) }, valueRange = 0.2f..1f)
+        Text("滚动速度 ${"%.1f".format(config.speed)}x")
+        Slider(config.speed, { onConfig(config.copy(speed = it)) }, valueRange = 0.5f..2f)
+        Text("显示区域 ${(config.area * 100).toInt()}%")
+        Slider(config.area, { onConfig(config.copy(area = it)) }, valueRange = 0.25f..1f)
+        OutlinedTextField(
+            value = config.blocked,
+            onValueChange = { onConfig(config.copy(blocked = it)) },
+            label = { Text("屏蔽词（空格或逗号分隔）") },
+            modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp)
+        )
     }
 }
