@@ -7,33 +7,50 @@ import android.webkit.WebViewClient
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
+import com.nlhaiuy.nlive.data.Account
+import com.nlhaiuy.nlive.platform.DESKTOP_UA
 
-/** 在 B站官方登录页登录，登录成功后只取回本机的登录 Cookie。 */
+/** 打开平台官方登录页，登录成功后取回本机的 Cookie。 */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-fun BiliLogin(onDone: (String) -> Unit, onCancel: () -> Unit) {
+fun WebLogin(account: Account, onDone: (String) -> Unit, onCancel: () -> Unit) {
+    fun cookie() = CookieManager.getInstance().getCookie(account.cookieUrl).orEmpty()
+
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-        TextButton(onClick = onCancel) { Text("关闭") }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = onCancel) { Text("关闭") }
+            Text("登录${account.name}", Modifier.weight(1f))
+            // 自动识别不到时手动确认
+            TextButton(onClick = { if (account.marker in cookie()) onDone(cookie()) }) { Text("我已登录") }
+        }
         AndroidView(
             factory = { context ->
                 WebView(context).apply {
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
+                    if (account.desktop) {
+                        settings.userAgentString = DESKTOP_UA
+                        settings.useWideViewPort = true
+                        settings.loadWithOverviewMode = true
+                        settings.builtInZoomControls = true
+                        settings.displayZoomControls = false
+                    }
                     webViewClient = object : WebViewClient() {
                         private var done = false
                         override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) = check()
                         override fun onPageFinished(view: WebView, url: String) = check()
                         private fun check() {
-                            val cookie = CookieManager.getInstance().getCookie("https://www.bilibili.com").orEmpty()
-                            if (!done && "SESSDATA=" in cookie) {
+                            val value = cookie()
+                            if (!done && account.marker in value) {
                                 done = true
-                                onDone(cookie)
+                                onDone(value)
                             }
                         }
                     }
-                    loadUrl("https://passport.bilibili.com/h5-app/passport/login")
+                    loadUrl(account.loginUrl)
                 }
             },
             onRelease = { it.destroy() },

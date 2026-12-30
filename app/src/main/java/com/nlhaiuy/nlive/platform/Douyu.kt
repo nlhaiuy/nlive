@@ -17,7 +17,15 @@ object Douyu : LivePlatform {
 
     private const val WEB = "https://www.douyu.com"
     private const val DID = "10000000000000000000000000001501"
-    private val headers = mapOf("Referer" to "$WEB/", "Cookie" to "dy_did=$DID; acf_did=$DID")
+    /** 登录后的 Cookie。 */
+    @Volatile
+    var login = ""
+
+    private val did: String
+        get() = Regex("(?:^|; )(?:dy_did|acf_did)=([^;]+)").find(login)?.groupValues?.get(1) ?: DID
+
+    private val headers: Map<String, String>
+        get() = mapOf("Referer" to "$WEB/", "Cookie" to login.ifEmpty { "dy_did=$DID; acf_did=$DID" })
 
     private fun json(url: String, form: Map<String, String>? = null) = JSONObject(fetch(url, headers, form))
 
@@ -59,7 +67,7 @@ object Douyu : LivePlatform {
     override suspend fun play(roomId: String, quality: Int?): PlayInfo = withContext(Dispatchers.IO) {
         check(room(roomId).isLive) { "主播未开播" }
         val id = realId(roomId)
-        val enc = json("$WEB/wgapi/livenc/liveweb/websec/getEncryption?did=$DID").getJSONObject("data")
+        val enc = json("$WEB/wgapi/livenc/liveweb/websec/getEncryption?did=$did").getJSONObject("data")
         val time = (System.currentTimeMillis() / 1000).toString()
         val secretKey = enc.getString("key")
         var secret = enc.getString("rand_str")
@@ -71,7 +79,7 @@ object Douyu : LivePlatform {
             val result = json(
                 "$WEB/lapi/live/getH5PlayV1/$id",
                 mapOf(
-                    "enc_data" to enc.getString("enc_data"), "tt" to time, "did" to DID, "auth" to auth,
+                    "enc_data" to enc.getString("enc_data"), "tt" to time, "did" to did, "auth" to auth,
                     "cdn" to cdn, "rate" to rate.toString(), "ver" to "Douyu_new",
                     "hevc" to "0", "fa" to "0", "ive" to "0"
                 )

@@ -127,13 +127,19 @@ object Huya : LivePlatform {
         if (user != "系统消息") emit(Danmaku(user, text))
     }
 
-    override fun danmaku(roomId: String): Flow<Danmaku> = flow {
+    override fun danmaku(roomId: String): Flow<Danmaku> {
+        // 放在 flow 外面，断线重连时不重复显示
+        val seen = HashSet<Long>()
+        fun superChats(presenter: Long) = runCatching { huyaSuperChats(presenter) }.getOrDefault(emptyList())
+            .filter { seen.add(it.first) }.map { it.second }
+        return flow {
         val info = profile(roomId).getJSONObject("stream").getJSONArray("baseSteamInfoList").getJSONObject(0)
         val channel = info.getLong("lChannelId")
         val join = Tars.build {
             strings(0, listOf("live:$channel", "chat:$channel"))
             string(1, "")
         }
+        superChats(channel).forEach { emit(it) }
         socketFlow(
             url = "wss://cdnws.api.huya.com/",
             hello = listOf(command(16, join)),
@@ -150,8 +156,11 @@ object Huya : LivePlatform {
                 22L -> (Tars.read(body)[1] as? List<*>)?.forEach { item ->
                     val push = item as Map<*, *>
                     if (push[0] == 1400L) chat(push[1] as ByteArray, emit)
+                    // 有新的上头条时重新查询
+                    if (push[0] == 2001317L) superChats(channel).forEach(emit)
                 }
             }
         }.collect { emit(it) }
-    }.flowOn(Dispatchers.IO)
+        }.flowOn(Dispatchers.IO)
+    }
 }

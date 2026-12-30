@@ -33,6 +33,34 @@ internal object Tars {
         write(value)
     }
 
+    fun DataOutputStream.short(tag: Int, value: Int) {
+        head(tag, 1)
+        writeShort(value)
+    }
+
+    fun DataOutputStream.long(tag: Int, value: Long) {
+        head(tag, 3)
+        writeLong(value)
+    }
+
+    fun DataOutputStream.struct(tag: Int, block: DataOutputStream.() -> Unit) {
+        head(tag, 10)
+        block()
+        head(0, 11)
+    }
+
+    /** map<string, bytes> */
+    fun DataOutputStream.map(tag: Int, values: Map<String, ByteArray>) {
+        head(tag, 8)
+        int(0, values.size)
+        values.forEach { (key, value) ->
+            string(0, key)
+            bytes(1, value)
+        }
+    }
+
+    fun DataOutputStream.emptyMap(tag: Int) = map(tag, kotlin.collections.emptyMap())
+
     fun DataOutputStream.strings(tag: Int, values: List<String>) {
         head(tag, 9)
         int(0, values.size)

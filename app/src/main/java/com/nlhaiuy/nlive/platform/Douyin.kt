@@ -20,8 +20,14 @@ object Douyin : LivePlatform {
 
     private const val WEB = "https://live.douyin.com"
 
+    /** 登录后的 Cookie。 */
+    @Volatile
+    var login = ""
+
+    private val cookie: String get() = login.ifEmpty { guest }
+
     /** 访问首页领取游客 ttwid。 */
-    private val cookie: String by lazy {
+    private val guest: String by lazy {
         val request = Request.Builder().url("$WEB/").header("User-Agent", DESKTOP_UA).build()
         val ttwid = http.newCall(request).execute().use { response ->
             response.headers("set-cookie").firstOrNull { it.startsWith("ttwid=") }?.substringBefore(';')

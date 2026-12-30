@@ -25,7 +25,11 @@ import androidx.compose.ui.graphics.Color
 import com.nlhaiuy.nlive.ui.Card
 import com.nlhaiuy.nlive.platform.Danmaku
 import com.nlhaiuy.nlive.player.PlaybackService
-import com.nlhaiuy.nlive.ui.BiliLogin
+import com.nlhaiuy.nlive.ui.WebLogin
+import com.nlhaiuy.nlive.data.Account
+import com.nlhaiuy.nlive.data.accounts
+import com.nlhaiuy.nlive.platform.Douyu
+import com.nlhaiuy.nlive.platform.Douyin
 import com.nlhaiuy.nlive.ui.CategorySheet
 import com.nlhaiuy.nlive.data.DanmakuConfig
 import com.nlhaiuy.nlive.data.History
@@ -159,13 +163,17 @@ class MainActivity : ComponentActivity() {
         var listTitle by remember { mutableStateOf("") }
         var showCategories by remember { mutableStateOf(false) }
         var meta by remember { mutableStateOf<Room?>(null) }
-        var showLogin by remember { mutableStateOf(false) }
-        var biliCookie by remember { mutableStateOf(prefs.getString("bili_cookie", "").orEmpty()) }
+        var loginFor by remember { mutableStateOf<Account?>(null) }
+        var cookies by remember {
+            mutableStateOf(accounts.associate { it.key to prefs.getString("${it.key}_cookie", "").orEmpty() })
+        }
         var line by remember { mutableIntStateOf(0) }
         var sleepMinutes by remember { mutableIntStateOf(0) }
         var config by remember { mutableStateOf(DanmakuConfig.load(this)) }
         SideEffect {
-            Bilibili.login = biliCookie
+            Bilibili.login = cookies["bili"].orEmpty()
+            Douyu.login = cookies["douyu"].orEmpty()
+            Douyin.login = cookies["douyin"].orEmpty()
             player.onLine = { line = it }
         }
         val danmakuView = remember { DanmakuView(this) }
@@ -355,15 +363,16 @@ class MainActivity : ComponentActivity() {
             shared = null
         }
 
-        if (showLogin) {
-            BackHandler { showLogin = false }
-            BiliLogin(
+        loginFor?.let { account ->
+            BackHandler { loginFor = null }
+            WebLogin(
+                account = account,
                 onDone = {
-                    biliCookie = it
-                    prefs.edit().putString("bili_cookie", it).apply()
-                    showLogin = false
+                    cookies = cookies + (account.key to it)
+                    prefs.edit().putString("${account.key}_cookie", it).apply()
+                    loginFor = null
                 },
-                onCancel = { showLogin = false }
+                onCancel = { loginFor = null }
             )
             return
         }
@@ -570,7 +579,13 @@ class MainActivity : ComponentActivity() {
                 } else if (tab == 3) {
                     SettingsPage(
                         updates = updates,
-                        biliLoggedIn = biliCookie.isNotEmpty(),
+                        loggedIn = cookies.filterValues { it.isNotEmpty() }.keys,
+                        onLogin = { loginFor = it },
+                        onLogout = { account ->
+                            cookies = cookies + (account.key to "")
+                            prefs.edit().remove("${account.key}_cookie").apply()
+                            CookieManager.getInstance().removeAllCookies(null)
+                        },
                         background = background,
                         onBackground = {
                             background = it

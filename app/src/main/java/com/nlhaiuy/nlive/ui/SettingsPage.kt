@@ -11,15 +11,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+import com.nlhaiuy.nlive.data.Account
+import com.nlhaiuy.nlive.data.accounts
 import com.nlhaiuy.nlive.update.UpdateState
 import com.nlhaiuy.nlive.update.Updater
 
 @Composable
 fun SettingsPage(
     updates: UpdateState,
-    biliLoggedIn: Boolean,
-    onBiliLogin: () -> Unit,
-    onBiliLogout: () -> Unit,
+    loggedIn: Set<String>,
+    onLogin: (Account) -> Unit,
+    onLogout: (Account) -> Unit,
     background: Boolean,
     onBackground: (Boolean) -> Unit,
     onRestored: () -> Unit,
@@ -63,15 +65,18 @@ fun SettingsPage(
                 }) { Text("授权") }
             }
         )
-        ListItem(
-            headlineContent = { Text("B站账号") },
-            supportingContent = { Text(if (biliLoggedIn) "已登录，可选更高清晰度" else "未登录，清晰度可能受限") },
-            trailingContent = {
-                TextButton(onClick = if (biliLoggedIn) onBiliLogout else onBiliLogin) {
-                    Text(if (biliLoggedIn) "退出" else "登录")
+        accounts.forEach { account ->
+            val on = account.key in loggedIn
+            ListItem(
+                headlineContent = { Text("${account.name}账号") },
+                supportingContent = { Text(if (on) "已登录" else "未登录") },
+                trailingContent = {
+                    TextButton(onClick = { if (on) onLogout(account) else onLogin(account) }) {
+                        Text(if (on) "退出" else "登录")
+                    }
                 }
-            }
-        )
+            )
+        }
         ListItem(
             headlineContent = { Text("后台听声") },
             supportingContent = { Text("切到后台继续播放声音；关闭时按主页键进入小窗") },
