@@ -165,7 +165,7 @@ fun PlayerScreen(
                     Button(onClick = actions.reload) { Text("重试") }
                 }
 
-                AnimatedVisibility(controls, Modifier.fillMaxSize(), enter = fadeIn(), exit = fadeOut()) {
+                androidx.compose.animation.AnimatedVisibility(controls, Modifier.fillMaxSize(), enter = fadeIn(), exit = fadeOut()) {
                     Box(Modifier.fillMaxSize().then(if (ui.full) Modifier.displayCutoutPadding() else Modifier)) {
                         if (locked) {
                             FilledTonalIconButton(
