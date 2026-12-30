@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+
 package live
 
 import android.app.PictureInPictureParams
@@ -21,6 +23,9 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import live.ui.Card
+import live.ui.Choices
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Refresh
 import live.ui.FollowGrid
 import live.ui.LiveTheme
 import live.ui.RoomGrid
@@ -87,7 +92,6 @@ class MainActivity : ComponentActivity() {
             }
     }
 
-    @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     private fun Screen() {
         val prefs = remember { getSharedPreferences("live", MODE_PRIVATE) }
@@ -253,43 +257,54 @@ class MainActivity : ComponentActivity() {
                     onRelease = { it.player = null },
                     modifier = if (inPip || full) Modifier.fillMaxSize() else Modifier.fillMaxWidth().aspectRatio(16f / 9f)
                 )
-                if (!inPip && !full) Column(Modifier.padding(horizontal = 16.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = { closePlayer() }) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                if (!inPip && !full) Box(Modifier.fillMaxSize()) {
+                    Column(Modifier.padding(horizontal = 16.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = { closePlayer() }) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                            }
+                            Text("${current.name} · $room", style = MaterialTheme.typography.titleLarge)
                         }
-                        Text("${current.name} · $room", style = MaterialTheme.typography.titleMedium)
-                    }
-                    Row {
-                        val entry = "${current.key}:$room"
-                        FilterChip(
-                            selected = entry in follows,
-                            onClick = { follows = followStore.toggle(entry) },
-                            label = { Text(if (entry in follows) "已关注" else "关注") }
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        if (current.hasDanmaku) FilterChip(
-                            selected = danmakuOn,
-                            onClick = {
-                                danmakuOn = !danmakuOn
-                                prefs.edit().putBoolean("danmaku", danmakuOn).apply()
-                            },
-                            label = { Text("弹幕") }
-                        )
-                    }
-                    Row(Modifier.horizontalScroll(rememberScrollState())) {
-                        info?.qualities?.forEach { q ->
-                            FilterChip(
-                                selected = q.id == info?.current,
-                                onClick = { load(current, room, q.id) },
-                                label = { Text(q.name) },
-                                modifier = Modifier.padding(end = 8.dp)
+                        info?.let { playInfo ->
+                            Choices(
+                                options = playInfo.qualities,
+                                selected = { it.id == playInfo.current },
+                                label = { it.name },
+                                onSelect = { load(current, room, it.id) }
                             )
                         }
+                        if (message == "加载中…") {
+                            LoadingIndicator(Modifier.align(Alignment.CenterHorizontally))
+                        } else {
+                            Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (info == null) Button(onClick = { load(current, room) }) { Text("重试") }
+                        }
                     }
-                    Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (info == null && message != "加载中…") {
-                        Button(onClick = { load(current, room) }) { Text("重试") }
+                    val entry = "${current.key}:$room"
+                    HorizontalFloatingToolbar(
+                        expanded = true,
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp)
+                    ) {
+                        IconToggleButton(
+                            checked = entry in follows,
+                            onCheckedChange = { follows = followStore.toggle(entry) }
+                        ) {
+                            Icon(
+                                if (entry in follows) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                                contentDescription = "关注"
+                            )
+                        }
+                        if (current.hasDanmaku) FilledIconToggleButton(
+                            checked = danmakuOn,
+                            onCheckedChange = {
+                                danmakuOn = it
+                                prefs.edit().putBoolean("danmaku", it).apply()
+                            }
+                        ) { Text("弹") }
+                        IconButton(onClick = { load(current, room) }) {
+                            Icon(Icons.Filled.Refresh, contentDescription = "刷新")
+                        }
+                        TextButton(onClick = { toggleFullscreen() }) { Text("全屏") }
                     }
                 }
             }
@@ -299,10 +314,10 @@ class MainActivity : ComponentActivity() {
         Scaffold(
             topBar = { TopAppBar(title = { Text("LiveHub") }) },
             bottomBar = {
-                NavigationBar {
+                ShortNavigationBar {
                     listOf("关注" to Icons.Filled.Favorite, "推荐" to Icons.Filled.Home, "搜索" to Icons.Filled.Search)
                         .forEachIndexed { index, (label, icon) ->
-                            NavigationBarItem(
+                            ShortNavigationBarItem(
                                 selected = tab == index,
                                 onClick = { select(index, platform) },
                                 icon = { Icon(icon, contentDescription = null) },
@@ -322,18 +337,13 @@ class MainActivity : ComponentActivity() {
                 }
                 if (updates.status.isNotEmpty()) Text(updates.status, Modifier.padding(horizontal = 12.dp))
 
-                if (tab != 0) Row(
-                    Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp)
-                ) {
-                    platforms.forEach { item ->
-                        FilterChip(
-                            selected = item == platform,
-                            onClick = { select(tab, item) },
-                            label = { Text(item.name) },
-                            modifier = Modifier.padding(end = 8.dp)
-                        )
-                    }
-                }
+                if (tab != 0) Choices(
+                    options = platforms,
+                    selected = { it == platform },
+                    label = { it.name },
+                    onSelect = { select(tab, it) },
+                    modifier = Modifier.padding(horizontal = 12.dp)
+                )
 
                 if (tab == 2) {
                     OutlinedTextField(
@@ -371,7 +381,11 @@ class MainActivity : ComponentActivity() {
                         modifier = Modifier.weight(1f)
                     )
                 } else {
-                    if (listMessage.isNotEmpty()) Text(listMessage, Modifier.padding(12.dp))
+                    if (listMessage == "加载中…") {
+                        LoadingIndicator(Modifier.align(Alignment.CenterHorizontally))
+                    } else if (listMessage.isNotEmpty()) {
+                        Text(listMessage, Modifier.padding(12.dp))
+                    }
                     RoomGrid(
                         cards = results.distinctBy { it.id }.map {
                             Card(it.id, it, if (it.isLive) "直播中" else "未开播")
