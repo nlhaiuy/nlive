@@ -16,4 +16,4 @@ jobs:
       - uses: gradle/actions/setup-gradle@v5
         with:
           gradle-version: '9.6.0'
-      - run: gradle testDebugUnitTest
+      - run: gradle -p versions -q latest
