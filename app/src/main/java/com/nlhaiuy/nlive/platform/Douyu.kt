@@ -129,6 +129,12 @@ object Douyu : LivePlatform {
                 if (field(message, "type") == "chatmsg") {
                     val text = field(message, "txt")
                     if (text != null) emit(Danmaku(field(message, "nn").orEmpty(), text))
+                } else if (field(message, "type") == "comm_chatmsg") {
+                    // 醒目留言，内容嵌在 chatmsg 里，价格单位是分
+                    val chat = field(message, "chatmsg").orEmpty()
+                    val price = (field(message, "cprice")?.toIntOrNull() ?: 0) / 100
+                    val text = field(chat, "txt")
+                    if (text != null) emit(Danmaku(field(chat, "nn").orEmpty(), text, price))
                 }
                 offset += length + 4
             }

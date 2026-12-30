@@ -276,7 +276,7 @@ fun PlayerScreen(
                         chat,
                         if (ui.platform.hasDanmaku) "还没有弹幕" else "${ui.platform.name}暂不支持弹幕"
                     )
-                    1 -> ChatList(superChats, "暂无醒目留言（目前只支持 B站）")
+                    1 -> ChatList(superChats, "暂无醒目留言（支持 B站和斗鱼）")
                     else -> LiveFollows(follows, actions.open)
                 }
                 HorizontalFloatingToolbar(

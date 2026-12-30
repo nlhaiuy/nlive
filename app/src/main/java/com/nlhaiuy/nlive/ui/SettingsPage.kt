@@ -78,6 +78,7 @@ fun SettingsPage(
             trailingContent = { Switch(checked = background, onCheckedChange = onBackground) }
         )
         BackupItems(onRestored)
+        SyncItems(onRestored)
         TextButton(
             onClick = {
                 context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Updater.DOWNLOAD_PAGE)))

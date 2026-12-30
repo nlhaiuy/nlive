@@ -29,7 +29,9 @@ import com.nlhaiuy.nlive.ui.BiliLogin
 import com.nlhaiuy.nlive.ui.CategorySheet
 import com.nlhaiuy.nlive.data.DanmakuConfig
 import com.nlhaiuy.nlive.data.History
-import com.nlhaiuy.nlive.data.parseLink
+import com.nlhaiuy.nlive.data.resolveLink
+import android.content.Intent
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import com.nlhaiuy.nlive.platform.Bilibili
 import com.nlhaiuy.nlive.platform.Category
 import com.nlhaiuy.nlive.ui.ChatItem
@@ -80,11 +82,23 @@ import com.nlhaiuy.nlive.update.UpdateState
 class MainActivity : ComponentActivity() {
     private var inPip by mutableStateOf(false)
     private var watching by mutableStateOf(false)
+    private var shared by mutableStateOf<String?>(null)
+
+    /** 从其他应用分享直播间链接进来。 */
+    private fun readShare(intent: Intent?) {
+        if (intent?.action == Intent.ACTION_SEND) shared = intent.getStringExtra(Intent.EXTRA_TEXT)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        readShare(intent)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val bars = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
         enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
+        if (savedInstanceState == null) readShare(intent)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         setContent { LiveTheme { Surface(Modifier.fillMaxSize()) { Screen() } } }
     }
@@ -327,6 +341,20 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        LaunchedEffect(shared) {
+            val text = shared ?: return@LaunchedEffect
+            val link = try {
+                resolveLink(text)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+            if (link != null) load(link.first, link.second)
+            else Toast.makeText(this@MainActivity, "没有识别出直播间链接", Toast.LENGTH_LONG).show()
+            shared = null
+        }
+
         if (showLogin) {
             BackHandler { showLogin = false }
             BiliLogin(
@@ -464,8 +492,18 @@ class MainActivity : ComponentActivity() {
                     Row(Modifier.padding(horizontal = 12.dp)) {
                         Button(
                             onClick = {
-                                val link = parseLink(keyword)
-                                if (link != null) load(link.first, link.second) else load(platform, keyword.trim())
+                                val target = platform
+                                val text = keyword.trim()
+                                scope.launch {
+                                    val link = try {
+                                        resolveLink(text)
+                                    } catch (e: CancellationException) {
+                                        throw e
+                                    } catch (e: Exception) {
+                                        null
+                                    }
+                                    if (link != null) load(link.first, link.second) else load(target, text)
+                                }
                             },
                             enabled = keyword.isNotBlank()
                         ) { Text("进入房间") }
@@ -515,14 +553,20 @@ class MainActivity : ComponentActivity() {
                         },
                         onRemove = { history = historyStore.remove(it.key) },
                         modifier = Modifier.weight(1f)
-                    ) else FollowGrid(
+                    ) else PullToRefreshBox(
+                        isRefreshing = false,
+                        onRefresh = { refresh++ },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        FollowGrid(
                         entries = follows.filter { groupFilter.isEmpty() || groups[it] == groupFilter },
                         refreshKey = refresh,
                         onOpen = { target, id -> load(target, id) },
                         onRemove = { follows = followStore.toggle(it) },
                         onLongPress = { grouping = it },
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.fillMaxSize()
                     )
+                    }
                 } else if (tab == 3) {
                     SettingsPage(
                         updates = updates,
@@ -563,14 +607,20 @@ class MainActivity : ComponentActivity() {
                     } else if (listMessage.isNotEmpty()) {
                         Text(listMessage, Modifier.padding(12.dp))
                     }
+                    PullToRefreshBox(
+                        isRefreshing = false,
+                        onRefresh = { loader?.let { browse(listTitle, it) } },
+                        modifier = Modifier.weight(1f)
+                    ) {
                     RoomGrid(
                         cards = results.map { Card(it.id, it, if (it.isLive) "直播中" else "未开播") },
                         onOpen = { load(platform, it.room.id) },
                         onLoadMore = if (hasMore && listMessage != "加载中…") {
                             { fetchPage(page + 1) }
                         } else null,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.fillMaxSize()
                     )
+                    }
                 }
             }
         }
