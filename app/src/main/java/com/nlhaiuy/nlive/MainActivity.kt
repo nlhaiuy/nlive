@@ -600,12 +600,6 @@ class MainActivity : ComponentActivity() {
                             history = historyStore.load()
                             config = DanmakuConfig.load(this@MainActivity)
                             danmakuView.config = config
-                        },
-                        onBiliLogin = { showLogin = true },
-                        onBiliLogout = {
-                            biliCookie = ""
-                            prefs.edit().remove("bili_cookie").apply()
-                            CookieManager.getInstance().removeAllCookies(null)
                         }
                     )
                 } else {
