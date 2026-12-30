@@ -445,7 +445,7 @@ private fun LiveFollows(follows: List<String>, onOpen: (LivePlatform, String) ->
                 val (platform, id) = parseEntry(entry) ?: return@items
                 val room = rooms.getValue(entry)
                 ListItem(
-                    headlineContent = { Text("${platform.name} · ${room.anchor.ifEmpty { id }}") },
+                    content = { Text("${platform.name} · ${room.anchor.ifEmpty { id }}") },
                     supportingContent = { Text(room.title, maxLines = 1) },
                     modifier = Modifier.clickable { onOpen(platform, id) }
                 )
