@@ -13,5 +13,5 @@ jobs:
           curl -sSfL -o s.jar https://dl.google.com/dl/android/maven2/androidx/compose/material3/material3-android/1.5.0/material3-android-1.5.0-sources.jar
           unzip -q s.jar -d src
           f=$(find src -name Slider.kt | head -1)
-          echo "SIG --- Slider"; awk '/^fun Slider\(|^fun rememberSliderState|^class SliderState|^\/\*\* *Creates.*SliderState/{p=1} p{print "SIG " $0} /^\) *\{|^\): SliderState/{p=0}' "$f"
-          grep -nE "var value|onValueChange:|var onValueChange" "$f" | sed 's/^/SIG /' | head -20
+          for r in 370:385 536:550 3430:3490; do sed -n "${r%:*},${r#*:}p" "$f" | sed 's/^/SIG /'; done
+          grep -n -B3 "fun rememberSliderState" -A14 "$f" | sed 's/^/SIG /' | head -60
