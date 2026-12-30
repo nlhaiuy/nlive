@@ -1,0 +1,31 @@
+package com.nlhaiuy.nlive.platform
+
+import kotlinx.coroutines.flow.Flow
+
+data class Danmaku(val user: String, val text: String)
+
+data class Stream(val url: String, val headers: Map<String, String>)
+
+data class Quality(val id: Int, val name: String)
+
+data class PlayInfo(val current: Int, val qualities: List<Quality>, val lines: List<Stream>)
+
+data class Room(val id: String, val anchor: String, val title: String, val isLive: Boolean, val cover: String = "")
+
+/** 每个直播平台实现一次。 */
+interface LivePlatform {
+    val key: String
+    val name: String
+    val canSearch: Boolean get() = true
+    val hasDanmaku: Boolean get() = true
+
+    suspend fun recommend(): List<Room>
+    suspend fun search(keyword: String): List<Room>
+    suspend fun room(roomId: String): Room
+
+    /** quality 为 null 时取默认的最高清晰度。 */
+    suspend fun play(roomId: String, quality: Int? = null): PlayInfo
+    fun danmaku(roomId: String): Flow<Danmaku>
+}
+
+val platforms: List<LivePlatform> = listOf(Bilibili, Douyu, Huya, Douyin)

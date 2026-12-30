@@ -4,17 +4,17 @@ plugins {
 }
 
 android {
-    namespace = "live"
+    namespace = "com.nlhaiuy.nlive"
     compileSdk {
         version = release(37) { minorApiLevel = 1 }
     }
     defaultConfig {
-        applicationId = "live.hub"
+        applicationId = "com.nlhaiuy.nlive"
         minSdk = 26
         targetSdk = 35
         // 每次打包递增，用于判断是否有新版本
         versionCode = 100 + (System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 0)
-        versionName = "0.9"
+        versionName = "1.0"
     }
     buildFeatures {
         compose = true

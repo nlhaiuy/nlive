@@ -37,7 +37,7 @@ jobs:
           tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           "$tools/apksigner" sign --ks "$ks" --ks-key-alias "$alias" \
             --ks-pass env:KS_PASS --key-pass env:KS_PASS \
-            --out LiveHub.apk app/build/outputs/apk/release/app-release-unsigned.apk
+            --out nlive.apk app/build/outputs/apk/release/app-release-unsigned.apk
           rm "$ks"
       - name: Publish release
         if: github.ref == 'refs/heads/main'
@@ -45,5 +45,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           code=$((100 + GITHUB_RUN_NUMBER))
-          gh release create "v$code" LiveHub.apk --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" --title "LiveHub v$code" --notes "自动打包"
+          gh release create "v$code" nlive.apk --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "nlive v$code" --notes "自动打包"

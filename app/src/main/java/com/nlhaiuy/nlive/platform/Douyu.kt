@@ -1,0 +1,122 @@
+package com.nlhaiuy.nlive.platform
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.withContext
+import okio.ByteString
+import okio.ByteString.Companion.toByteString
+import org.json.JSONObject
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+
+/** 非官方接口，斗鱼改版后可能需要调整。 */
+object Douyu : LivePlatform {
+    override val key = "douyu"
+    override val name = "斗鱼"
+
+    private const val WEB = "https://www.douyu.com"
+    private const val DID = "10000000000000000000000000001501"
+    private val headers = mapOf("Referer" to "$WEB/", "Cookie" to "dy_did=$DID; acf_did=$DID")
+
+    private fun json(url: String, form: Map<String, String>? = null) = JSONObject(fetch(url, headers, form))
+
+    override suspend fun recommend(): List<Room> = withContext(Dispatchers.IO) {
+        json("$WEB/japi/weblist/apinc/allpage/6/1").getJSONObject("data").optJSONArray("rl").objects()
+            .filter { it.optInt("type") == 1 }
+            .map { Room(it.getString("rid"), it.getString("nn"), it.getString("rn"), true, it.optString("rs16")) }
+    }
+
+    override suspend fun search(keyword: String): List<Room> = withContext(Dispatchers.IO) {
+        json("$WEB/japi/search/api/searchShow?kw=${encode(keyword)}&page=1&pageSize=20")
+            .getJSONObject("data").optJSONArray("relateShow").objects()
+            .map { Room(it.getString("rid"), it.getString("nickName"), it.getString("roomName"), true, it.optString("roomSrc")) }
+    }
+
+    override suspend fun room(roomId: String): Room = withContext(Dispatchers.IO) {
+        val room = json("$WEB/betard/$roomId").getJSONObject("room")
+        val live = room.optInt("show_status") == 1 && room.optInt("videoLoop") != 1
+        Room(roomId, room.getString("owner_name"), room.getString("room_name"), live, room.optString("room_pic"))
+    }
+
+    private fun realId(roomId: String) = json("$WEB/betard/$roomId").getJSONObject("room").getString("room_id")
+
+    override suspend fun play(roomId: String, quality: Int?): PlayInfo = withContext(Dispatchers.IO) {
+        check(room(roomId).isLive) { "主播未开播" }
+        val id = realId(roomId)
+        val enc = json("$WEB/wgapi/livenc/liveweb/websec/getEncryption?did=$DID").getJSONObject("data")
+        val time = (System.currentTimeMillis() / 1000).toString()
+        val secretKey = enc.getString("key")
+        var secret = enc.getString("rand_str")
+        repeat(enc.getInt("enc_time")) { secret = md5(secret + secretKey) }
+        val salt = if (enc.optInt("is_special") == 1) "" else id + time
+        val auth = md5(secret + secretKey + salt)
+
+        fun request(rate: Int, cdn: String): JSONObject {
+            val result = json(
+                "$WEB/lapi/live/getH5PlayV1/$id",
+                mapOf(
+                    "enc_data" to enc.getString("enc_data"), "tt" to time, "did" to DID, "auth" to auth,
+                    "cdn" to cdn, "rate" to rate.toString(), "ver" to "Douyu_new",
+                    "hevc" to "0", "fa" to "0", "ive" to "0"
+                )
+            )
+            check(result.optInt("error") == 0) { result.optString("msg", "获取播放地址失败") }
+            return result.getJSONObject("data")
+        }
+
+        val rate = quality ?: 0
+        val first = request(rate, "")
+        fun line(data: JSONObject) = Stream(
+            data.getString("rtmp_url") + "/" + data.getString("rtmp_live").replace("&amp;", "&"),
+            mapOf("User-Agent" to DESKTOP_UA, "Referer" to "$WEB/")
+        )
+        // 备用线路获取失败不影响主线路
+        val backups = first.optJSONArray("cdnsWithName").objects()
+            .map { it.getString("cdn") }
+            .filter { it != first.optString("rtmp_cdn") }
+            .take(2)
+            .mapNotNull { runCatching { line(request(rate, it)) }.getOrNull() }
+        PlayInfo(
+            current = first.optInt("rate", rate),
+            qualities = first.optJSONArray("multirates").objects()
+                .map { Quality(it.getInt("rate"), it.getString("name")) },
+            lines = listOf(line(first)) + backups
+        )
+    }
+
+    private fun packet(body: String): ByteString {
+        val data = body.toByteArray()
+        val length = data.size + 9
+        return ByteBuffer.allocate(length + 4).order(ByteOrder.LITTLE_ENDIAN)
+            .putInt(length).putInt(length).putShort(689).put(0).put(0)
+            .put(data).put(0)
+            .array().toByteString()
+    }
+
+    private fun field(message: String, name: String): String? =
+        message.split('/').firstOrNull { it.startsWith("$name@=") }
+            ?.substringAfter("@=")?.replace("@S", "/")?.replace("@A", "@")
+
+    override fun danmaku(roomId: String): Flow<Danmaku> = kotlinx.coroutines.flow.flow {
+        val id = realId(roomId)
+        socketFlow(
+            url = "wss://danmuproxy.douyu.com:8506/",
+            hello = listOf(packet("type@=loginreq/roomid@=$id/"), packet("type@=joingroup/rid@=$id/gid@=-9999/")),
+            heartbeat = packet("type@=mrkl/"),
+            interval = 45_000
+        ) { data, emit ->
+            var offset = 0
+            while (offset + 12 <= data.size) {
+                val length = ByteBuffer.wrap(data, offset, 4).order(ByteOrder.LITTLE_ENDIAN).int
+                if (length < 9 || offset + 4 + length > data.size) break
+                val message = String(data, offset + 12, length - 9)
+                if (field(message, "type") == "chatmsg") {
+                    val text = field(message, "txt")
+                    if (text != null) emit(Danmaku(field(message, "nn").orEmpty(), text))
+                }
+                offset += length + 4
+            }
+        }.collect { emit(it) }
+    }.flowOn(Dispatchers.IO)
+}

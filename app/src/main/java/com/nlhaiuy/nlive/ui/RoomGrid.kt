@@ -1,0 +1,88 @@
+package com.nlhaiuy.nlive.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
+import com.nlhaiuy.nlive.platform.Room
+
+data class Card(val key: String, val room: Room, val label: String)
+
+/** 封面卡片网格。传入 onRemove 时卡片右上角显示取消关注按钮。 */
+@Composable
+fun RoomGrid(
+    cards: List<Card>,
+    onOpen: (Card) -> Unit,
+    modifier: Modifier = Modifier,
+    onRemove: ((Card) -> Unit)? = null
+) {
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(164.dp),
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        items(cards, key = { it.key }) { card ->
+            ElevatedCard(onClick = { onOpen(card) }, shape = RoundedCornerShape(16.dp)) {
+                Box(
+                    Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                ) {
+                    AsyncImage(
+                        model = card.room.cover.ifEmpty { null },
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    Surface(
+                        color = if (card.room.isLive) MaterialTheme.colorScheme.primary else Color(0x99000000),
+                        contentColor = if (card.room.isLive) MaterialTheme.colorScheme.onPrimary else Color.White,
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.align(Alignment.BottomStart).padding(6.dp)
+                    ) {
+                        Text(
+                            card.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                    if (onRemove != null) {
+                        FilledTonalIconButton(
+                            onClick = { onRemove(card) },
+                            modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(32.dp)
+                        ) { Icon(Icons.Filled.Close, contentDescription = "取消关注", Modifier.size(18.dp)) }
+                    }
+                }
+                Column(Modifier.padding(10.dp)) {
+                    Text(
+                        card.room.title.ifEmpty { card.room.anchor },
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        card.room.anchor.ifEmpty { card.room.id },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+}
