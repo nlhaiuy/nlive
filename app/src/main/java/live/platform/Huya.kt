@@ -1,0 +1,137 @@
+package live.platform
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.withContext
+import live.platform.Tars.bytes
+import live.platform.Tars.int
+import live.platform.Tars.string
+import live.platform.Tars.strings
+import okio.ByteString.Companion.toByteString
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.Base64
+
+/** 非官方接口，虎牙改版后可能需要调整。 */
+object Huya : LivePlatform {
+    override val key = "huya"
+    override val name = "虎牙"
+
+    private fun profile(roomId: String): JSONObject =
+        JSONObject(fetch("https://mp.huya.com/cache.php?m=Live&do=profileRoom&roomid=$roomId"))
+            .optJSONObject("data") ?: error("房间不存在")
+
+    override suspend fun recommend(): List<Room> = withContext(Dispatchers.IO) {
+        JSONObject(fetch("https://www.huya.com/cache.php?m=LiveList&do=getLiveListByPage&tagAll=0&page=1"))
+            .getJSONObject("data").optJSONArray("datas").objects()
+            .map {
+                val title = it.optString("introduction").ifEmpty { it.optString("roomName") }
+                Room(it.getString("profileRoom"), it.getString("nick"), title, true)
+            }
+    }
+
+    override suspend fun search(keyword: String): List<Room> = withContext(Dispatchers.IO) {
+        JSONObject(
+            fetch(
+                "https://search.cdn.huya.com/?m=Search&do=getSearchContent&q=${encode(keyword)}" +
+                    "&uid=0&v=1&typ=-5&livestate=0&rows=20&start=0"
+            )
+        ).getJSONObject("response").getJSONObject("1").optJSONArray("docs").objects()
+            .map {
+                Room(it.getString("room_id"), it.getString("game_nick"), "", it.optBoolean("gameLiveOn"))
+            }
+    }
+
+    override suspend fun room(roomId: String): Room = withContext(Dispatchers.IO) {
+        val data = profile(roomId)
+        Room(
+            roomId,
+            data.optJSONObject("profileInfo")?.optString("nick").orEmpty(),
+            data.optJSONObject("liveData")?.optString("introduction").orEmpty(),
+            data.optString("liveStatus") == "ON"
+        )
+    }
+
+    /** 用页面下发的防盗链参数计算播放签名。 */
+    private fun sign(stream: String, antiCode: String): String {
+        val params = antiCode.split('&').filter { '=' in it }
+            .associate { it.substringBefore('=') to it.substringAfter('=') }.toMutableMap()
+        val fm = params["fm"] ?: return antiCode
+        val template = String(Base64.getDecoder().decode(java.net.URLDecoder.decode(fm, "UTF-8")))
+        val uid = (1_400_000_000_000L..1_499_999_999_999L).random()
+        val seq = uid + System.currentTimeMillis()
+        val ctype = params["ctype"] ?: "huya_live"
+        val type = params["t"] ?: "100"
+        val time = params.getValue("wsTime")
+        val hash = md5("$seq|$ctype|$type")
+        params["wsSecret"] = md5(
+            template.replace("$0", uid.toString()).replace("$1", stream)
+                .replace("$2", hash).replace("$3", time)
+        )
+        params["u"] = uid.toString()
+        params["seqid"] = seq.toString()
+        params["ver"] = "1"
+        return params.entries.joinToString("&") { "${it.key}=${it.value}" }
+    }
+
+    override suspend fun play(roomId: String, quality: Int?): PlayInfo = withContext(Dispatchers.IO) {
+        val data = profile(roomId)
+        check(data.optString("liveStatus") == "ON") { "主播未开播" }
+        val rate = quality ?: 0
+        val lines = data.getJSONObject("stream").optJSONArray("baseSteamInfoList").objects().map {
+            val stream = it.getString("sStreamName")
+            var url = it.getString("sFlvUrl").replace("http://", "https://") + "/" + stream + "." +
+                it.getString("sFlvUrlSuffix") + "?" + sign(stream, it.getString("sFlvAntiCode")) + "&codec=264"
+            if (rate > 0) url += "&ratio=$rate"
+            Stream(url, mapOf("User-Agent" to DESKTOP_UA, "Referer" to "https://www.huya.com/"))
+        }
+        check(lines.isNotEmpty()) { "没有可用线路" }
+        val rates = data.optJSONObject("liveData")?.optString("bitRateInfo").orEmpty()
+        val qualities = if (rates.isEmpty()) emptyList() else JSONArray(rates).objects()
+            .map { Quality(it.getInt("iBitRate"), it.getString("sDisplayName")) }
+            .filterNot { "HDR" in it.name }
+        PlayInfo(rate, qualities, lines)
+    }
+
+    private fun command(type: Int, data: ByteArray) = Tars.build {
+        int(0, type)
+        bytes(1, data)
+    }.toByteString()
+
+    private fun chat(message: ByteArray, emit: (Danmaku) -> Unit) {
+        val notice = Tars.read(message)
+        val user = (notice[0] as? Map<*, *>)?.get(2) as? String ?: ""
+        val text = notice[3] as? String ?: return
+        if (user != "系统消息") emit(Danmaku(user, text))
+    }
+
+    override fun danmaku(roomId: String): Flow<Danmaku> = flow {
+        val info = profile(roomId).getJSONObject("stream").getJSONArray("baseSteamInfoList").getJSONObject(0)
+        val channel = info.getLong("lChannelId")
+        val join = Tars.build {
+            strings(0, listOf("live:$channel", "chat:$channel"))
+            string(1, "")
+        }
+        socketFlow(
+            url = "wss://cdnws.api.huya.com/",
+            hello = listOf(command(16, join)),
+            heartbeat = command(5, ByteArray(0)),
+            interval = 60_000
+        ) { data, emit ->
+            val frame = Tars.read(data)
+            val body = frame[1] as? ByteArray ?: return@socketFlow
+            when (frame[0]) {
+                7L -> {
+                    val push = Tars.read(body)
+                    if (push[1] == 1400L) chat(push[2] as ByteArray, emit)
+                }
+                22L -> (Tars.read(body)[1] as? List<*>)?.forEach { item ->
+                    val push = item as Map<*, *>
+                    if (push[0] == 1400L) chat(push[1] as ByteArray, emit)
+                }
+            }
+        }.collect { emit(it) }
+    }.flowOn(Dispatchers.IO)
+}

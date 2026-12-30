@@ -2,16 +2,17 @@ package live.data
 
 import android.content.Context
 
-/** 关注的房间号，只存在本机。 */
+/** 关注列表，只存在本机。条目格式为“平台:房间号”。 */
 class Follows(context: Context) {
     private val prefs = context.getSharedPreferences("live", Context.MODE_PRIVATE)
 
     fun load(): List<String> =
         prefs.getString("follows", "").orEmpty().split(",").filter { it.isNotEmpty() }
+            .map { if (':' in it) it else "bili:$it" } // 兼容旧版只有 B站房间号的记录
 
-    fun toggle(roomId: String): List<String> {
+    fun toggle(entry: String): List<String> {
         val old = load()
-        val new = if (roomId in old) old - roomId else listOf(roomId) + old
+        val new = if (entry in old) old - entry else listOf(entry) + old
         prefs.edit().putString("follows", new.joinToString(",")).apply()
         return new
     }

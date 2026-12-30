@@ -13,7 +13,7 @@ android {
         targetSdk = 35
         // 每次打包递增，用于判断是否有新版本
         versionCode = 100 + (System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 0)
-        versionName = "0.5"
+        versionName = "0.6"
     }
     buildFeatures {
         compose = true

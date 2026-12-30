@@ -3,14 +3,14 @@ package live.platform
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
 /** 非官方接口，B站改版后可能需要调整。 */
 object Bilibili : LivePlatform {
-    override val name = "哔哩哔哩"
+    override val key = "bili"
+    override val name = "B站"
 
     private const val API = "https://api.live.bilibili.com"
     internal val headers = mapOf(
@@ -20,6 +20,43 @@ object Bilibili : LivePlatform {
 
     override fun danmaku(roomId: String) = bilibiliDanmaku(roomId).flowOn(Dispatchers.IO)
 
+    private fun buvid(): String = get("https://api.bilibili.com/x/frontend/finger/spi").getString("b_3")
+
+    private val mixin = intArrayOf(
+        46, 47, 18, 2, 53, 8, 23, 32, 15, 50, 10, 31, 58, 3, 45, 35, 27, 43, 5, 49, 33, 9, 42, 19, 29, 28, 14, 39,
+        12, 38, 41, 13, 37, 48, 7, 16, 24, 55, 40, 61, 26, 17, 0, 1, 60, 51, 30, 4, 22, 25, 54, 21, 56, 59, 6, 63,
+        57, 62, 11, 36, 20, 34, 44, 52
+    )
+
+    /** 给参数加 WBI 签名，参数需按名称排好序。游客访问 nav 返回 -101，但仍带有密钥。 */
+    internal fun signed(query: String, cookie: String): String {
+        val wbi = get("https://api.bilibili.com/x/web-interface/nav", cookie, allow = -101).getJSONObject("wbi_img")
+        val raw = listOf("img_url", "sub_url").joinToString("") {
+            wbi.getString(it).substringAfterLast('/').substringBefore('.')
+        }
+        val key = mixin.map { raw[it] }.joinToString("").take(32)
+        val full = "$query&wts=${System.currentTimeMillis() / 1000}"
+        return "$full&w_rid=${md5(full + key)}"
+    }
+
+    override suspend fun recommend(): List<Room> = withContext(Dispatchers.IO) {
+        val cookie = "buvid3=${buvid()}"
+        val query = signed("page=1&page_size=30&platform=web&sort=online", cookie)
+        get("/xlive/web-interface/v1/second/getListByArea?$query", cookie).optJSONArray("list").objects()
+            .map { Room(it.getString("roomid"), it.getString("uname"), it.getString("title"), true) }
+    }
+
+    override suspend fun search(keyword: String): List<Room> = withContext(Dispatchers.IO) {
+        val result = get(
+            "https://api.bilibili.com/x/web-interface/search/type?search_type=live&keyword=${encode(keyword)}",
+            "buvid3=${buvid()}"
+        ).optJSONObject("result")
+        result?.optJSONArray("live_room").objects().map {
+            val title = it.getString("title").replace(Regex("<[^>]*>"), "")
+            Room(it.getString("roomid"), it.getString("uname"), title, true)
+        }
+    }
+
     override suspend fun room(roomId: String): Room = withContext(Dispatchers.IO) {
         val init = get("/room/v1/Room/room_init?id=$roomId")
         val info = get("/room/v1/Room/get_info?room_id=${init.getLong("room_id")}")
@@ -28,14 +65,14 @@ object Bilibili : LivePlatform {
         Room(roomId, anchor, info.getString("title"), init.getInt("live_status") == 1)
     }
 
-    override suspend fun play(roomId: String, quality: Int): PlayInfo = withContext(Dispatchers.IO) {
+    override suspend fun play(roomId: String, quality: Int?): PlayInfo = withContext(Dispatchers.IO) {
         // 短号先换成真实房间号
         val room = get("/room/v1/Room/room_init?id=$roomId")
         check(room.getInt("live_status") == 1) { "主播未开播" }
 
         val data = get(
             "/xlive/web-room/v2/index/getRoomPlayInfo?room_id=${room.getLong("room_id")}" +
-                "&protocol=0,1&format=0,1,2&codec=0&qn=$quality&platform=web"
+                "&protocol=0,1&format=0,1,2&codec=0&qn=${quality ?: 10000}&platform=web"
         )
         val playurl = data.getJSONObject("playurl_info").getJSONObject("playurl")
         val names = playurl.getJSONArray("g_qn_desc").objects()
@@ -79,6 +116,4 @@ object Bilibili : LivePlatform {
             conn.disconnect()
         }
     }
-
-    private fun JSONArray.objects() = (0 until length()).map { getJSONObject(it) }
 }

@@ -17,27 +17,32 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import live.platform.LivePlatform
 import live.platform.Room
+import live.platform.platforms
 
-/** 开播的排在前面。查询失败的房间保留号码，仍可点击或取消关注。 */
+private fun parse(entry: String): Pair<LivePlatform, String>? {
+    val platform = platforms.firstOrNull { it.key == entry.substringBefore(':') } ?: return null
+    return platform to entry.substringAfter(':')
+}
+
+/** 四个平台合并显示，开播的排在前面。 */
 @Composable
 fun FollowList(
-    platform: LivePlatform,
-    ids: List<String>,
+    entries: List<String>,
     refreshKey: Int,
-    onOpen: (String) -> Unit,
+    onOpen: (LivePlatform, String) -> Unit,
     onRemove: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var rooms by remember { mutableStateOf(emptyMap<String, Room>()) }
 
-    LaunchedEffect(ids, refreshKey) {
+    LaunchedEffect(entries, refreshKey) {
         val limit = Semaphore(4)
         rooms = coroutineScope {
-            ids.map { id ->
+            entries.map { entry ->
                 async {
                     limit.withPermit {
                         try {
-                            id to platform.room(id)
+                            parse(entry)?.let { (platform, id) -> entry to platform.room(id) }
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
@@ -50,10 +55,11 @@ fun FollowList(
     }
 
     LazyColumn(modifier.fillMaxWidth()) {
-        items(ids.sortedByDescending { rooms[it]?.isLive == true }, key = { it }) { id ->
-            val room = rooms[id]
+        items(entries.sortedByDescending { rooms[it]?.isLive == true }, key = { it }) { entry ->
+            val (platform, id) = parse(entry) ?: return@items
+            val room = rooms[entry]
             ListItem(
-                headlineContent = { Text(room?.anchor ?: "房间 $id") },
+                headlineContent = { Text("${platform.name} · ${room?.anchor?.ifEmpty { id } ?: id}") },
                 supportingContent = {
                     Text(
                         when {
@@ -64,8 +70,8 @@ fun FollowList(
                         maxLines = 1
                     )
                 },
-                trailingContent = { TextButton(onClick = { onRemove(id) }) { Text("取消") } },
-                modifier = Modifier.clickable { onOpen(id) }
+                trailingContent = { TextButton(onClick = { onRemove(entry) }) { Text("取消") } },
+                modifier = Modifier.clickable { onOpen(platform, id) }
             )
         }
     }
