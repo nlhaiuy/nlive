@@ -19,8 +19,17 @@ object Huya : LivePlatform {
     override val key = "huya"
     override val name = "虎牙"
 
+    /** 登录后的 Cookie。 */
+    @Volatile
+    var login = ""
+
     private fun profile(roomId: String): JSONObject =
-        JSONObject(fetch("https://mp.huya.com/cache.php?m=Live&do=profileRoom&roomid=$roomId"))
+        JSONObject(
+            fetch(
+                "https://mp.huya.com/cache.php?m=Live&do=profileRoom&roomid=$roomId",
+                if (login.isEmpty()) emptyMap() else mapOf("Cookie" to login)
+            )
+        )
             .optJSONObject("data") ?: error("房间不存在")
 
     private fun list(query: String): List<Room> =

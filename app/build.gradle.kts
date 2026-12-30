@@ -14,7 +14,7 @@ android {
         targetSdk = 35
         // 每次打包递增，用于判断是否有新版本
         versionCode = 100 + (System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 0)
-        versionName = "1.8"
+        versionName = "1.9"
     }
     buildFeatures {
         compose = true
@@ -39,5 +39,6 @@ dependencies {
     implementation("dev.rikka.shizuku:api:13.1.5")
     implementation("dev.rikka.shizuku:provider:13.1.5")
     implementation("com.squareup.okhttp3:okhttp:5.4.0")
+    implementation("com.google.zxing:core:3.6.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
 }

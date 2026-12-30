@@ -35,6 +35,8 @@ import android.net.ConnectivityManager
 import com.nlhaiuy.nlive.data.accounts
 import com.nlhaiuy.nlive.platform.Douyu
 import com.nlhaiuy.nlive.platform.Douyin
+import com.nlhaiuy.nlive.platform.Huya
+import com.nlhaiuy.nlive.ui.QrLoginPage
 import com.nlhaiuy.nlive.ui.CategorySheet
 import com.nlhaiuy.nlive.data.DanmakuConfig
 import com.nlhaiuy.nlive.data.History
@@ -182,6 +184,7 @@ class MainActivity : ComponentActivity() {
         var showCategories by remember { mutableStateOf(false) }
         var meta by remember { mutableStateOf<Room?>(null) }
         var loginFor by remember { mutableStateOf<Account?>(null) }
+        var qrFor by remember { mutableStateOf<Account?>(null) }
         var cookies by remember {
             mutableStateOf(accounts.associate { it.key to Secret.open(prefs.getString("${it.key}_cookie", "").orEmpty()) })
         }
@@ -192,6 +195,7 @@ class MainActivity : ComponentActivity() {
             Bilibili.login = cookies["bili"].orEmpty()
             Douyu.login = cookies["douyu"].orEmpty()
             Douyin.login = cookies["douyin"].orEmpty()
+            Huya.login = cookies["huya"].orEmpty()
             player.onLine = { line = it }
         }
         val danmakuView = remember { DanmakuView(this) }
@@ -428,6 +432,19 @@ class MainActivity : ComponentActivity() {
             if (link != null) load(link.first, link.second)
             else Toast.makeText(this@MainActivity, "没有识别出直播间链接", Toast.LENGTH_LONG).show()
             shared = null
+        }
+
+        qrFor?.let { account ->
+            BackHandler { qrFor = null }
+            QrLoginPage(
+                account = account,
+                onDone = {
+                    saveCookie(account, it)
+                    qrFor = null
+                },
+                onCancel = { qrFor = null }
+            )
+            return
         }
 
         loginFor?.let { account ->
@@ -735,6 +752,7 @@ class MainActivity : ComponentActivity() {
                         updates = updates,
                         settings = settings,
                         onCookie = ::saveCookie,
+                        onQrLogin = { qrFor = it },
                         loggedIn = cookies.filterValues { it.isNotEmpty() }.keys,
                         onLogin = { loginFor = it },
                         onLogout = { account ->

@@ -19,5 +19,6 @@ val accounts = listOf(
         "douyu", "斗鱼", "https://passport.douyu.com/index/login?type=login&client_id=1",
         "https://www.douyu.com", "acf_auth=", true
     ),
+    Account("huya", "虎牙", "https://i.huya.com/", "https://www.huya.com", "yyuid=", true),
     Account("douyin", "抖音", "https://www.douyin.com/", "https://www.douyin.com", "sessionid=", true)
 )

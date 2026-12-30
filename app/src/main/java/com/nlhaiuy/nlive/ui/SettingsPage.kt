@@ -17,6 +17,7 @@ import com.nlhaiuy.nlive.platform.orderedPlatforms
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import kotlin.math.roundToInt
 import com.nlhaiuy.nlive.data.accounts
+import com.nlhaiuy.nlive.data.qrPlatforms
 import com.nlhaiuy.nlive.update.UpdateState
 import com.nlhaiuy.nlive.update.Updater
 
@@ -25,6 +26,7 @@ fun SettingsPage(
     updates: UpdateState,
     settings: Settings,
     onCookie: (Account, String) -> Unit,
+    onQrLogin: (Account) -> Unit,
     loggedIn: Set<String>,
     onLogin: (Account) -> Unit,
     onLogout: (Account) -> Unit,
@@ -112,10 +114,24 @@ fun SettingsPage(
                 headlineContent = { Text("${account.name}账号") },
                 supportingContent = { Text(if (on) "已登录" else "未登录") },
                 trailingContent = {
-                    Row {
-                        if (!on) TextButton(onClick = { cookieFor = account }) { Text("Cookie") }
-                        TextButton(onClick = { if (on) onLogout(account) else onLogin(account) }) {
+                    var menu by remember { mutableStateOf(false) }
+                    Box {
+                        TextButton(onClick = { if (on) onLogout(account) else menu = true }) {
                             Text(if (on) "退出" else "登录")
+                        }
+                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            fun pick(action: (Account) -> Unit) {
+                                menu = false
+                                action(account)
+                            }
+                            if (account.key in qrPlatforms) {
+                                DropdownMenuItem(text = { Text("扫码登录") }, onClick = { pick(onQrLogin) })
+                            }
+                            DropdownMenuItem(
+                                text = { Text(if (account.key in qrPlatforms) "网页登录" else "网页扫码或验证码登录") },
+                                onClick = { pick(onLogin) }
+                            )
+                            DropdownMenuItem(text = { Text("输入 Cookie") }, onClick = { pick { cookieFor = it } })
                         }
                     }
                 }
