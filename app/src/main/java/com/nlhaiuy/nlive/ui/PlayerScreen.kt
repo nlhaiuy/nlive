@@ -5,7 +5,9 @@ package com.nlhaiuy.nlive.ui
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import android.app.Activity
 import android.view.View
+import android.view.WindowManager
 import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -38,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -112,6 +115,7 @@ fun PlayerScreen(
     var menuOpen by remember { mutableStateOf(false) }
     var locked by remember { mutableStateOf(false) }
     var panel by remember { mutableStateOf(false) }
+    var switching by remember { mutableStateOf(false) } // 全屏时的换台面板
     var paused by remember { mutableStateOf(!player.exo.playWhenReady) }
     val landscape = ui.full
     var videoView by remember { mutableStateOf<PlayerView?>(null) }
@@ -136,10 +140,23 @@ fun PlayerScreen(
         }
     }
     LaunchedEffect(landscape) {
-        if (!landscape) locked = false
+        if (!landscape) {
+            locked = false
+            switching = false
+        }
+    }
+    // 画面手势调过的亮度只在播放页有效，离开后交还给系统
+    val activity = LocalContext.current as Activity
+    DisposableEffect(activity) {
+        onDispose {
+            activity.window.attributes = activity.window.attributes.apply {
+                screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+            }
+        }
     }
     BackHandler(enabled = locked) { controls = true }
     BackHandler(enabled = panel && !locked) { panel = false }
+    BackHandler(enabled = switching && !locked) { switching = false }
 
     fun togglePlay() {
         if (player.exo.playWhenReady) player.exo.pause() else player.resume()
@@ -179,7 +196,10 @@ fun PlayerScreen(
             if (!ui.inPip) {
                 VideoGestures(
                     onTap = {
-                        if (panel) panel = false else controls = !controls
+                        if (panel || switching) {
+                            panel = false
+                            switching = false
+                        } else controls = !controls
                     },
                     onDoubleTap = {
                         if (!locked) if (ui.doubleTapPause) togglePlay() else actions.fullscreen()
@@ -220,6 +240,9 @@ fun PlayerScreen(
                                     modifier = Modifier.weight(1f)
                                 )
                                 if (ui.full) {
+                                    TextButton(onClick = { switching = true; controls = false }) {
+                                        Text("换台", color = Color.White)
+                                    }
                                     IconButton(onClick = actions.follow) {
                                         Icon(
                                             if (ui.followed) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
@@ -292,6 +315,21 @@ fun PlayerScreen(
                     exit = slideOutHorizontally { it }
                 ) {
                     Surface(Modifier.width(320.dp).fillMaxHeight()) { Options(ui, actions, player) }
+                }
+
+                // 全屏时直接换到其他正在直播的关注
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = switching && ui.full,
+                    modifier = Modifier.align(Alignment.CenterEnd),
+                    enter = slideInHorizontally { it },
+                    exit = slideOutHorizontally { it }
+                ) {
+                    Surface(Modifier.width(320.dp).fillMaxHeight()) {
+                        LiveFollows(follows) { platform, id ->
+                            switching = false
+                            actions.open(platform, id)
+                        }
+                    }
                 }
             }
         }

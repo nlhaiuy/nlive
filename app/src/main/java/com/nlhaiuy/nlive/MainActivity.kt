@@ -125,7 +125,6 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) readShare(intent)
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val settings = Settings(this)
         setContent {
             // 状态栏图标颜色跟随主题
@@ -311,6 +310,12 @@ class MainActivity : ComponentActivity() {
         LaunchedEffect(background, watching, playing) {
             PlaybackService.onStop = { player.exo.pause() }
             PlaybackService.set(this@MainActivity, background && watching && playing.isNotEmpty())
+        }
+
+        // 只在播放页保持屏幕常亮，浏览列表时照常息屏
+        LaunchedEffect(playerOpen) {
+            if (playerOpen) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
 
         // 播放页横屏即全屏
