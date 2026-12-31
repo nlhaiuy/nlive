@@ -10,6 +10,14 @@ import android.app.PictureInPictureParams
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.os.Bundle
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.clickable
 import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
@@ -220,6 +228,8 @@ class MainActivity : ComponentActivity() {
         val followQueryState = rememberTextFieldState()
         val followQuery = followQueryState.text.toString()
         var removing by remember { mutableStateOf<String?>(null) }
+        var menuFor by remember { mutableStateOf<String?>(null) } // 打开了操作菜单的关注条目
+        var finding by remember { mutableStateOf(false) } // 是否在关注中查找
         var clearing by remember { mutableStateOf(false) }
         val searchStore = remember { SearchHistory(this) }
         var searches by remember { mutableStateOf(searchStore.load()) }
@@ -575,6 +585,26 @@ class MainActivity : ComponentActivity() {
             )
         }
 
+        menuFor?.let { entry ->
+            AlertDialog(
+                onDismissRequest = { menuFor = null },
+                title = { Text("关注操作") },
+                text = {
+                    Column {
+                        ListItem(
+                            content = { Text("设置分组") },
+                            modifier = Modifier.clickable { menuFor = null; grouping = entry }
+                        )
+                        ListItem(
+                            content = { Text("取消关注") },
+                            modifier = Modifier.clickable { menuFor = null; removing = entry }
+                        )
+                    }
+                },
+                confirmButton = { TextButton(onClick = { menuFor = null }) { Text("取消") } }
+            )
+        }
+
         removing?.let { entry ->
             AlertDialog(
                 onDismissRequest = { removing = null },
@@ -623,7 +653,45 @@ class MainActivity : ComponentActivity() {
         }
 
         Scaffold(
-            topBar = { TopAppBar(title = { Text("nlive") }) },
+            topBar = {
+                TopAppBar(
+                    title = {
+                        when (tab) {
+                            0 -> Choices(
+                                options = listOf(false, true),
+                                selected = { it == showHistory },
+                                label = { if (it) "历史" else "关注" },
+                                onSelect = { showHistory = it }
+                            )
+                            1, 2 -> Choices(
+                                options = orderedPlatforms(settings.platformOrder),
+                                selected = { it == platform },
+                                label = { it.name },
+                                onSelect = { select(tab, it) }
+                            )
+                            else -> Text("设置")
+                        }
+                    },
+                    actions = {
+                        if (tab == 0 && !showHistory && follows.isNotEmpty()) {
+                            IconButton(onClick = {
+                                finding = !finding
+                                followQueryState.clearText()
+                            }) {
+                                Icon(
+                                    if (finding) Icons.Filled.Close else Icons.Filled.Search,
+                                    if (finding) "关闭查找" else "在关注中查找"
+                                )
+                            }
+                            if (groups.keys.any { it in follows }) TextButton(onClick = { managing = true }) { Text("分组") }
+                        }
+                        if (tab == 0 && showHistory && history.isNotEmpty()) {
+                            TextButton(onClick = { clearing = true }) { Text("清空") }
+                        }
+                        if (tab == 1 && platform.hasCategories) TextButton(onClick = { showCategories = true }) { Text("分区") }
+                    }
+                )
+            },
             bottomBar = {
                 ShortNavigationBar {
                     listOf("关注" to Icons.Filled.Favorite, "推荐" to Icons.Filled.Home, "搜索" to Icons.Filled.Search,
@@ -649,49 +717,57 @@ class MainActivity : ComponentActivity() {
                 }
                 if (tab != 3 && updates.status.isNotEmpty()) Text(updates.status, Modifier.padding(horizontal = 12.dp))
 
-                if (tab == 1 || tab == 2) Choices(
-                    options = orderedPlatforms(settings.platformOrder),
-                    selected = { it == platform },
-                    label = { it.name },
-                    onSelect = { select(tab, it) },
-                    modifier = Modifier.padding(horizontal = 12.dp)
-                )
-
                 if (tab == 2) {
+                    val enter = {
+                        val target = platform
+                        val text = keyword.trim()
+                        scope.launch {
+                            val link = try {
+                                resolveLink(text)
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                null
+                            }
+                            if (link != null) load(link.first, link.second) else load(target, text)
+                        }
+                        Unit
+                    }
+                    val find = {
+                        val target = platform
+                        val text = keyword.trim()
+                        searches = searchStore.add(text)
+                        browse("搜索结果") { target.search(text, it) }
+                    }
                     OutlinedTextField(
                         state = keywordState,
-                        label = { Text(if (platform.canSearch) "房间号、链接或关键词" else "房间号或链接") },
+                        placeholder = { Text(if (platform.canSearch) "房间号、链接或关键词" else "房间号或链接") },
+                        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                        trailingIcon = if (keyword.isEmpty()) null else {
+                            {
+                                IconButton(onClick = { keywordState.clearText() }) {
+                                    Icon(Icons.Filled.Close, "清除")
+                                }
+                            }
+                        },
                         lineLimits = TextFieldLineLimits.SingleLine,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        onKeyboardAction = {
+                            // 链接和纯数字直接进房间，其余按关键词搜索
+                            if (keyword.isNotBlank()) {
+                                if (!platform.canSearch || "://" in keyword || keyword.trim().all { it.isDigit() }) enter()
+                                else find()
+                            }
+                        },
+                        shape = CircleShape,
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)
                     )
-                    Row(Modifier.padding(horizontal = 12.dp)) {
-                        Button(
-                            onClick = {
-                                val target = platform
-                                val text = keyword.trim()
-                                scope.launch {
-                                    val link = try {
-                                        resolveLink(text)
-                                    } catch (e: CancellationException) {
-                                        throw e
-                                    } catch (e: Exception) {
-                                        null
-                                    }
-                                    if (link != null) load(link.first, link.second) else load(target, text)
-                                }
-                            },
-                            enabled = keyword.isNotBlank()
-                        ) { Text("进入房间") }
-                        Spacer(Modifier.width(8.dp))
-                        if (platform.canSearch) OutlinedButton(
-                            onClick = {
-                                val target = platform
-                                val text = keyword.trim()
-                                searches = searchStore.add(text)
-                                browse("搜索结果") { target.search(text, it) }
-                            },
-                            enabled = keyword.isNotBlank()
-                        ) { Text("搜索") }
+                    Row(
+                        Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (platform.canSearch) Button(onClick = find, enabled = keyword.isNotBlank()) { Text("搜索") }
+                        FilledTonalButton(onClick = enter, enabled = keyword.isNotBlank()) { Text("进入房间") }
                     }
                     if (searches.isNotEmpty() && platform.canSearch && results.isEmpty()) Row(
                         Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
@@ -705,13 +781,10 @@ class MainActivity : ComponentActivity() {
                 }
 
                 if (tab == 0) {
-                    Choices(
-                        options = listOf(false, true),
-                        selected = { it == showHistory },
-                        label = { if (it) "观看历史" else "我的关注" },
-                        onSelect = { showHistory = it },
-                        modifier = Modifier.padding(horizontal = 12.dp)
-                    )
+                    BackHandler(enabled = finding) {
+                        finding = false
+                        followQueryState.clearText()
+                    }
                     val names = groups.filterKeys { it in follows }.values.distinct().sorted()
                     if (groupFilter.isNotEmpty() && groupFilter !in names) SideEffect { groupFilter = "" }
                     if (!showHistory && names.isNotEmpty()) Choices(
@@ -721,20 +794,17 @@ class MainActivity : ComponentActivity() {
                         onSelect = { groupFilter = it },
                         modifier = Modifier.padding(horizontal = 12.dp)
                     )
-                    if (showHistory && history.isNotEmpty()) TextButton(
-                        onClick = { clearing = true },
-                        modifier = Modifier.padding(horizontal = 12.dp)
-                    ) { Text("清空记录") }
-                    if (!showHistory && follows.isNotEmpty()) OutlinedTextField(
-                        state = followQueryState,
-                        label = { Text("在关注中查找") },
-                        lineLimits = TextFieldLineLimits.SingleLine,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)
-                    )
-                    if (!showHistory && names.isNotEmpty()) TextButton(
-                        onClick = { managing = true },
-                        modifier = Modifier.padding(horizontal = 12.dp)
-                    ) { Text("管理分组") }
+                    if (!showHistory && finding && follows.isNotEmpty()) {
+                        val focus = remember { FocusRequester() }
+                        LaunchedEffect(Unit) { focus.requestFocus() }
+                        OutlinedTextField(
+                            state = followQueryState,
+                            placeholder = { Text("主播名、标题或房间号") },
+                            lineLimits = TextFieldLineLimits.SingleLine,
+                            shape = CircleShape,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).focusRequester(focus)
+                        )
+                    }
                     val empty = if (showHistory) history.isEmpty() else follows.isEmpty()
                     if (empty) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Text(
@@ -750,7 +820,8 @@ class MainActivity : ComponentActivity() {
                             platforms.firstOrNull { it.key == card.key.substringBefore(':') }
                                 ?.let { load(it, card.room.id) }
                         },
-                        onRemove = { history = historyStore.remove(it.key) },
+                        onMore = { history = historyStore.remove(it.key) },
+                        moreIcon = Icons.Filled.Close,
                         modifier = Modifier.weight(1f)
                     ) else PullToRefreshBox(
                         isRefreshing = false,
@@ -760,10 +831,9 @@ class MainActivity : ComponentActivity() {
                         FollowGrid(
                         entries = follows.filter { groupFilter.isEmpty() || groups[it] == groupFilter },
                         refreshKey = refresh,
-                        query = followQuery,
+                        query = if (finding) followQuery else "",
                         onOpen = { target, id -> load(target, id) },
-                        onRemove = { removing = it },
-                        onLongPress = { grouping = it },
+                        onMore = { menuFor = it },
                         modifier = Modifier.fillMaxSize()
                     )
                     }
@@ -797,14 +867,11 @@ class MainActivity : ComponentActivity() {
                         }
                     )
                 } else {
-                    if (tab == 1 && platform.hasCategories) Row(
-                        Modifier.padding(horizontal = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        FilledTonalButton(onClick = { showCategories = true }) { Text("分区") }
-                        Spacer(Modifier.width(8.dp))
-                        Text(listTitle, style = MaterialTheme.typography.titleMedium)
-                    }
+                    if (tab == 1 && listTitle != "推荐") Text(
+                        listTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    )
                     if (listMessage == "加载中…") {
                         LoadingIndicator(Modifier.align(Alignment.CenterHorizontally))
                     } else if (listMessage.isNotEmpty()) {
@@ -820,7 +887,7 @@ class MainActivity : ComponentActivity() {
                         modifier = Modifier.weight(1f)
                     ) {
                     RoomGrid(
-                        cards = results.map { Card(it.id, it, if (it.isLive) "直播中" else "未开播") },
+                        cards = results.map { Card(it.id, it, if (it.isLive) "" else "未开播") },
                         onOpen = { load(platform, it.room.id) },
                         onLoadMore = if (hasMore && listMessage != "加载中…") {
                             { fetchPage(page + 1) }

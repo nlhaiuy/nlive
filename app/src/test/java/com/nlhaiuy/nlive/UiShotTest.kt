@@ -8,6 +8,9 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.test.core.app.ActivityScenario
 import com.nlhaiuy.nlive.platform.platforms
 import kotlinx.coroutines.runBlocking
@@ -69,10 +72,20 @@ class UiShotTest {
             step("recommend") { tap("推荐", last = true) }
             step("search") { tap("搜索", last = true) }
             step("settings") { tap("设置", last = true) }
-            step("player") {
+            step("finding") {
                 tap("关注", last = true)
-                settle(4)
-                tap("直播中", last = false)
+                settle(2)
+                rule.onAllNodes(hasContentDescription("在关注中查找")).onFirst().performSemanticsAction(SemanticsActions.OnClick)
+            }
+            step("menu") {
+                rule.onAllNodes(hasContentDescription("关闭查找")).onFirst().performSemanticsAction(SemanticsActions.OnClick)
+                settle(2)
+                rule.onAllNodes(hasContentDescription("操作")).onFirst().performSemanticsAction(SemanticsActions.OnClick)
+            }
+            step("player") {
+                tap("取消", last = true)
+                settle(2)
+                rule.onAllNodesWithText("直播中", substring = true).onFirst().performSemanticsAction(SemanticsActions.OnClick)
             }
         }
     }

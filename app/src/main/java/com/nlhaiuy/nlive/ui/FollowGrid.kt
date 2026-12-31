@@ -50,8 +50,7 @@ fun FollowGrid(
     refreshKey: Int,
     query: String,
     onOpen: (LivePlatform, String) -> Unit,
-    onRemove: (String) -> Unit,
-    onLongPress: (String) -> Unit,
+    onMore: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val rooms = rememberFollowRooms(entries, refreshKey)
@@ -73,8 +72,7 @@ fun FollowGrid(
     RoomGrid(
         cards = cards,
         onOpen = { card -> parseEntry(card.key)?.let { onOpen(it.first, it.second) } },
-        onRemove = { onRemove(it.key) },
-        onLongPress = { onLongPress(it.key) },
+        onMore = { onMore(it.key) },
         modifier = modifier
     )
 }
