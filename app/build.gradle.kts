@@ -32,15 +32,15 @@ dependencies {
     implementation("androidx.compose.material:material-icons-core")
     implementation("io.coil-kt.coil3:coil-compose:3.7.0")
     implementation("io.coil-kt.coil3:coil-network-okhttp:3.7.0")
-    implementation("androidx.activity:activity-compose:1.13.1")
-    implementation("androidx.media3:media3-exoplayer:1.11.2")
-    implementation("androidx.media3:media3-exoplayer-hls:1.11.2")
-    implementation("androidx.media3:media3-ui:1.11.2")
+    implementation("androidx.activity:activity-compose:1.14.0-alpha03")
+    implementation("androidx.media3:media3-exoplayer:1.12.0-rc02")
+    implementation("androidx.media3:media3-exoplayer-hls:1.12.0-rc02")
+    implementation("androidx.media3:media3-ui:1.12.0-rc02")
     implementation("dev.rikka.shizuku:api:13.1.5")
     implementation("dev.rikka.shizuku:provider:13.1.5")
     implementation("com.squareup.okhttp3:okhttp:5.5.1")
     implementation("com.google.zxing:core:3.6.0")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.12.0-rc01")
 }
 
 dependencies {
