@@ -8,6 +8,7 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ActivityScenario
 import org.junit.Assert.assertEquals
@@ -87,6 +88,16 @@ class UseTest {
             // 全屏换台
             RuntimeEnvironment.setQualifiers("+land")
             settle(3)
+            fun showControls() {
+                if (rule.onAllNodesWithText("换台").fetchSemanticsNodes().isEmpty()) {
+                    rule.onAllNodes(androidx.compose.ui.test.isRoot()).onLast()
+                        .performTouchInput { down(center); up() }
+                    settle(2)
+                }
+            }
+            showControls()
+            scenario.onActivity { println("USE orientation=${it.resources.configuration.orientation}") }
+            println("USE back=${rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("返回")).fetchSemanticsNodes().size}")
             val switch = rule.onAllNodesWithText("换台").fetchSemanticsNodes()
             println("USE switchButtons=${switch.size}")
             if (switch.isNotEmpty()) {
