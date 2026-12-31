@@ -55,6 +55,7 @@ tasks.withType<Test> {
     // 新版电脑 Java 禁用了 TLS_RSA 套件，安卓仍支持，这里恢复以免误报
     val security = file("probe.security")
     if (security.exists()) systemProperty("java.security.properties", security.absolutePath)
+    systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2")
     testLogging { showStandardStreams = true }
 }
 
