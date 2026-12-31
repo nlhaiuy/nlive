@@ -10,11 +10,13 @@ import android.view.Choreographer
 import android.view.View
 import com.nlhaiuy.nlive.data.DanmakuConfig
 import kotlin.math.ceil
+import kotlin.math.min
 
 /**
  * 从右向左滚动的弹幕层。
  * 每条弹幕带描边，只绘制一次并缓存为图片。
  * 和 B站网页一样，每条在屏上停留时间相同，越长越快，但保证不追上前一条。
+ * 超过一屏宽的不再加速，改为停留更久。
  * 轨道排满时短暂排队，超时丢弃。
  */
 class DanmakuView(context: Context) : View(context) {
@@ -94,8 +96,9 @@ class DanmakuView(context: Context) : View(context) {
     private fun place(next: Pending): Boolean {
         val lanes = lanes()
         val textWidth = textPaint.measureText(next.text)
-        // 从进屏到完全离开的时间固定
-        val speed = (width + textWidth + config.stroke * density * 2) / DURATION * config.speed
+        // 从进屏到完全离开的时间固定；超过一屏宽的按一屏宽的速度走
+        val length = textWidth + config.stroke * density * 2
+        val speed = (width + min(length, width.toFloat())) / DURATION * config.speed
         val gap = 28 * density
         val lane = (0 until lanes).firstOrNull { lane ->
             val last = items.lastOrNull { it.lane == lane } ?: return@firstOrNull true
@@ -158,9 +161,9 @@ class DanmakuView(context: Context) : View(context) {
         if (laidWidth > 0 && laidWidth != w) {
             items.forEach {
                 // 保持已走过的时间比例
-                val scale = (w + it.image.width).toFloat() / (laidWidth + it.image.width)
-                it.x = w - (laidWidth - it.x) * scale
-                it.speed *= scale
+                val length = it.image.width
+                it.x = w - (laidWidth - it.x) * (w + length).toFloat() / (laidWidth + length)
+                it.speed *= (w + min(length, w)).toFloat() / (laidWidth + min(length, laidWidth))
             }
         }
         laidWidth = w
@@ -189,6 +192,6 @@ class DanmakuView(context: Context) : View(context) {
     private companion object {
         const val MAX_PENDING = 40
         const val MAX_WAIT = 3f
-        const val DURATION = 8f // 1 倍速时每条弹幕的停留秒数
+        const val DURATION = 10f // 1 倍速时每条弹幕的停留秒数
     }
 }
