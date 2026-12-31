@@ -74,7 +74,7 @@ fun RoomGrid(
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f).padding(10.dp)) {
+                    Column(Modifier.weight(1f).padding(start = 10.dp, top = 10.dp, bottom = 10.dp)) {
                         Text(
                             card.room.title.ifEmpty { card.room.anchor },
                             style = MaterialTheme.typography.titleSmall,
