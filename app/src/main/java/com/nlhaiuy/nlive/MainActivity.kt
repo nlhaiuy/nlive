@@ -12,8 +12,6 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
-import androidx.activity.SystemBarStyle
-import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -117,9 +115,11 @@ class MainActivity : ComponentActivity() {
             // 状态栏图标颜色跟随主题
             val dark = isDark(settings.theme)
             LaunchedEffect(dark) {
-                val clear = android.graphics.Color.TRANSPARENT
-                val bars = if (dark) SystemBarStyle.dark(clear) else SystemBarStyle.light(clear, clear)
-                enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
+                WindowCompat.enableEdgeToEdge(window)
+                WindowCompat.getInsetsController(window, window.decorView).apply {
+                    isAppearanceLightStatusBars = !dark
+                    isAppearanceLightNavigationBars = !dark
+                }
             }
             LiveTheme(settings.theme, settings.dynamicColor) {
                 Surface(Modifier.fillMaxSize()) { Screen(settings) }
