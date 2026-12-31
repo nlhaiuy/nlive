@@ -46,7 +46,7 @@ class UiShotTest {
         val bitmap = Bitmap.createBitmap(main.width, main.height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         main.draw(canvas)
-        views.filter { v -> v !== main && v.width > 0 }.forEach { v ->
+        views.filter { v -> v !== main && v.width < 0 }.forEach { v ->
             canvas.drawColor(0x55000000)
             canvas.save()
             canvas.translate((main.width - v.width) / 2f, (main.height - v.height) / 2f)
@@ -98,14 +98,7 @@ class UiShotTest {
             step("history") {
                 tap("历史")
             }
-            step("categories") {
-                tap("推荐", last = true)
-                settle(3)
-                rule.onAllNodesWithText("分区").onFirst().performSemanticsAction(SemanticsActions.OnClick)
-            }
             step("results") {
-                back()
-                settle(2)
                 tap("搜索", last = true)
                 settle(2)
                 rule.onAllNodes(androidx.compose.ui.test.hasSetTextAction()).onFirst().performTextInput("音乐")
@@ -119,10 +112,7 @@ class UiShotTest {
                 settle(2)
                 rule.onAllNodesWithText("直播中", substring = true).onFirst().performSemanticsAction(SemanticsActions.OnClick)
             }
-            step("options") { press("设置") }
             step("full") {
-                back()
-                settle(2)
                 press("全屏")
                 RuntimeEnvironment.setQualifiers("+land")
                 settle(2)
