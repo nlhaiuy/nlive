@@ -4,7 +4,7 @@ import android.content.Context
 import org.json.JSONObject
 
 private val strings = listOf("follows", "groups", "history", "dm_blocked")
-private val floats = listOf("dm_size", "dm_opacity", "dm_speed", "dm_area", "dm_top")
+private val floats = listOf("dm_size", "dm_opacity", "dm_speed", "dm_area", "dm_top", "dm_stroke")
 
 /** 备份关注、分组、历史和弹幕设置，不含登录信息。 */
 object Backup {

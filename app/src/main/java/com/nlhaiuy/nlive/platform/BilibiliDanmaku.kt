@@ -50,7 +50,7 @@ internal fun bilibiliDanmaku(roomId: String): Flow<Danmaku> = callbackFlow {
 
         override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
             try {
-                parse(bytes.toByteArray()) { trySend(it) }
+                parse(bytes.toByteArray()) { val _ = trySend(it) }
             } catch (e: Exception) {
                 close(e)
             }

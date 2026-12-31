@@ -63,12 +63,12 @@ internal fun socketFlow(
     val socket = http.newWebSocket(request, object : WebSocketListener() {
         override fun onOpen(webSocket: WebSocket, response: Response) {
             hello.forEach { webSocket.send(it) }
-            trySend(Danmaku("", "弹幕已连接"))
+            val _ = trySend(Danmaku("", "弹幕已连接"))
         }
 
         override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
             try {
-                parse(bytes.toByteArray()) { trySend(it) }
+                parse(bytes.toByteArray()) { val _ = trySend(it) }
             } catch (e: Exception) {
                 // 忽略无法解析的单条消息
             }

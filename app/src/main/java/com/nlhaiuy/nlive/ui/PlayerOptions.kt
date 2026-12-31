@@ -42,6 +42,12 @@ fun PlayerOptions(
         ValueSlider(config.area, { onConfig(config.copy(area = it)) }, valueRange = 0.25f..1f)
         Text("顶部留白 ${(config.top * 100).toInt()}%")
         ValueSlider(config.top, { onConfig(config.copy(top = it)) }, valueRange = 0f..0.5f)
+        Text("描边粗细 ${"%.1f".format(config.stroke)}")
+        ValueSlider(config.stroke, { onConfig(config.copy(stroke = it)) }, valueRange = 0f..2.5f)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("过滤屏幕上的重复弹幕", Modifier.weight(1f))
+            Switch(config.merge, { onConfig(config.copy(merge = it)) })
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("弹幕加粗", Modifier.weight(1f))
             Switch(config.bold, { onConfig(config.copy(bold = it)) })

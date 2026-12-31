@@ -14,7 +14,7 @@ android {
         targetSdk = 35
         // 每次打包递增，用于判断是否有新版本
         versionCode = 100 + (System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 0)
-        versionName = "1.11"
+        versionName = "1.13"
     }
     buildFeatures {
         compose = true
@@ -28,7 +28,7 @@ android {
 
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2026.12.00"))
-    implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.material3:material3:1.6.0-alpha03")
     implementation("androidx.compose.material:material-icons-core")
     implementation("io.coil-kt.coil3:coil-compose:3.7.0")
     implementation("io.coil-kt.coil3:coil-network-okhttp:3.7.0")
@@ -45,6 +45,7 @@ dependencies {
 
 dependencies {
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.16.1")
     testImplementation("com.vaadin.external.google:android-json:0.0.20131108.vaadin1")
 }
 
@@ -53,4 +54,8 @@ tasks.withType<Test> {
     val security = file("probe.security")
     if (security.exists()) systemProperty("java.security.properties", security.absolutePath)
     testLogging { showStandardStreams = true }
+}
+
+android {
+    testOptions { unitTests.isIncludeAndroidResources = true }
 }

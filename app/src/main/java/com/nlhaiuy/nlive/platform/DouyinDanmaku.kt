@@ -53,7 +53,7 @@ internal fun douyinDanmaku(roomId: String, cookie: String): Flow<Danmaku> = call
     val socket = http.newWebSocket(request, object : WebSocketListener() {
         override fun onOpen(webSocket: WebSocket, response: Response) {
             webSocket.send(heartbeat)
-            trySend(Danmaku("", "弹幕已连接"))
+            val _ = trySend(Danmaku("", "弹幕已连接"))
         }
 
         override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
@@ -71,7 +71,7 @@ internal fun douyinDanmaku(roomId: String, cookie: String): Flow<Danmaku> = call
                     if (message.text(1) != "WebcastChatMessage") continue
                     // ChatMessage: 2 user（3 为昵称）, 3 content
                     val chat = Proto(message.bytes(2))
-                    trySend(Danmaku(Proto(chat.bytes(2)).text(3), chat.text(3)))
+                    val _ = trySend(Danmaku(Proto(chat.bytes(2)).text(3), chat.text(3)))
                 }
             } catch (e: Exception) {
                 // 忽略无法解析的单条消息

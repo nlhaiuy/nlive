@@ -17,5 +17,9 @@ jobs:
         with:
           gradle-version: '9.9.4'
           cache-provider: basic
-      - run: gradle -p versions -q latest
-      - run: gradle testDebugUnitTest
+      - run: gradle testDebugUnitTest --tests '*DanmakuShotTest'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shot
+          path: app/build/danmaku.png
