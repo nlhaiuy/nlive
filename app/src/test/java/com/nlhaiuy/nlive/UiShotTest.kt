@@ -59,6 +59,16 @@ class UiShotTest {
         java.util.Base64.getEncoder().encodeToString(out.toByteArray()).chunked(4000).forEach { s -> println("UI:$name:$s") }
     }
 
+    private fun back() {
+        rule.runOnUiThread {
+            val top = android.view.inspector.WindowInspector.getGlobalWindowViews().last()
+            listOf(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.ACTION_UP).forEach {
+                top.dispatchKeyEvent(android.view.KeyEvent(it, android.view.KeyEvent.KEYCODE_BACK))
+            }
+        }
+        settle(2)
+    }
+
     private fun press(description: String) =
         rule.onAllNodes(hasContentDescription(description)).onFirst().performSemanticsAction(SemanticsActions.OnClick)
 
@@ -94,7 +104,7 @@ class UiShotTest {
                 rule.onAllNodesWithText("分区").onFirst().performSemanticsAction(SemanticsActions.OnClick)
             }
             step("results") {
-                androidx.test.espresso.Espresso.pressBack()
+                back()
                 settle(2)
                 tap("搜索", last = true)
                 settle(2)
@@ -111,7 +121,7 @@ class UiShotTest {
             }
             step("options") { press("设置") }
             step("full") {
-                androidx.test.espresso.Espresso.pressBack()
+                back()
                 settle(2)
                 press("全屏")
                 RuntimeEnvironment.setQualifiers("+land")
