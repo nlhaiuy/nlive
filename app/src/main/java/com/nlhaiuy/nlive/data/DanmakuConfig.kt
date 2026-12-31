@@ -9,7 +9,7 @@ data class DanmakuConfig(
     val area: Float = 0.6f,
     val blocked: String = "",
     val top: Float = 0f,
-    val bold: Boolean = false,
+    val bold: Boolean = true,
     val colorful: Boolean = true,
     val stroke: Float = 1.2f,
     val merge: Boolean = true
@@ -43,7 +43,7 @@ data class DanmakuConfig(
             return DanmakuConfig(
                 prefs.getFloat("dm_size", 16f), prefs.getFloat("dm_opacity", 1f), prefs.getFloat("dm_speed", 1f),
                 prefs.getFloat("dm_area", 0.6f), prefs.getString("dm_blocked", "").orEmpty(),
-                prefs.getFloat("dm_top", 0f), prefs.getBoolean("dm_bold", false),
+                prefs.getFloat("dm_top", 0f), prefs.getBoolean("dm_bold", true),
                 prefs.getBoolean("dm_colorful", true),
                 prefs.getFloat("dm_stroke", 1.2f), prefs.getBoolean("dm_merge", true)
             )
