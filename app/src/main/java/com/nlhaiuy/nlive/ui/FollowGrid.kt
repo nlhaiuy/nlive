@@ -1,5 +1,7 @@
 package com.nlhaiuy.nlive.ui
 
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import kotlinx.coroutines.CancellationException
@@ -17,10 +19,13 @@ internal fun parseEntry(entry: String): Pair<LivePlatform, String>? {
     return platform to entry.substringAfter(':')
 }
 
+/** 上次查到的状态。从直播间返回时先用它，列表不会打乱顺序再跳一次。 */
+private var lastRooms = emptyMap<String, Room>()
+
 /** 并发查询关注房间的开播状态。 */
 @Composable
 internal fun rememberFollowRooms(entries: List<String>, refreshKey: Int): Map<String, Room> {
-    var rooms by remember { mutableStateOf(emptyMap<String, Room>()) }
+    var rooms by remember { mutableStateOf(lastRooms) }
 
     LaunchedEffect(entries, refreshKey) {
         val limit = Semaphore(4)
@@ -39,6 +44,7 @@ internal fun rememberFollowRooms(entries: List<String>, refreshKey: Int): Map<St
                 }
             }.awaitAll().filterNotNull().toMap()
         }
+        lastRooms = rooms
     }
     return rooms
 }
@@ -51,19 +57,20 @@ fun FollowGrid(
     query: String,
     onOpen: (LivePlatform, String) -> Unit,
     onMore: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    state: LazyGridState = rememberLazyGridState()
 ) {
     val rooms = rememberFollowRooms(entries, refreshKey)
 
     val cards = entries.mapNotNull { entry ->
         val (platform, id) = parseEntry(entry) ?: return@mapNotNull null
         val room = rooms[entry]
-        val state = when {
+        val status = when {
             room == null -> "状态未知"
             room.isLive -> "直播中"
             else -> "未开播"
         }
-        Card(entry, room ?: Room(id, id, "", false), "${platform.name} · $state")
+        Card(entry, room ?: Room(id, id, "", false), "${platform.name} · $status")
     }.filter { card ->
         query.isBlank() || listOf(card.room.anchor, card.room.title, card.key, card.label)
             .any { it.contains(query.trim(), ignoreCase = true) }
@@ -73,6 +80,7 @@ fun FollowGrid(
         cards = cards,
         onOpen = { card -> parseEntry(card.key)?.let { onOpen(it.first, it.second) } },
         onMore = { onMore(it.key) },
+        state = state,
         modifier = modifier
     )
 }
