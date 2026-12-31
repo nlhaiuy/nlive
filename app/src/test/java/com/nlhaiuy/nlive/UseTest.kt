@@ -3,7 +3,6 @@ package com.nlhaiuy.nlive
 import android.content.Context
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -65,7 +64,6 @@ class UseTest {
             println("USE afterTabs=${scrolled()}")
             assertEquals(before, scrolled(), 1f)
 
-            rule.onAllNodes(hasContentDescription("推荐")).fetchSemanticsNodes()
             back() // 回首页
             assertTrue(rule.onAllNodesWithText("历史").fetchSemanticsNodes().isNotEmpty())
             tap("推荐")
@@ -73,8 +71,8 @@ class UseTest {
             assertEquals(before, scrolled(), 1f)
 
             // 进直播间再返回
-            rule.onAllNodes(androidx.compose.ui.test.hasClickAction() and androidx.compose.ui.test.hasAnyAncestor(hasScrollToIndexAction()))
-                [1].performSemanticsAction(SemanticsActions.OnClick)
+            rule.onAllNodes(androidx.compose.ui.test.hasClickAction() and androidx.compose.ui.test.hasAnyAncestor(hasScrollToIndexAction()))[1]
+                .performSemanticsAction(SemanticsActions.OnClick)
             settle(5)
             assertTrue(rule.onAllNodesWithText("醒目留言").fetchSemanticsNodes().isNotEmpty())
             back()
