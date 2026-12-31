@@ -56,6 +56,9 @@ class DanmakuShotTest {
                 view.draw(canvas)
                 File("build/danmaku.png").apply { parentFile!!.mkdirs() }.outputStream()
                     .use { shot.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                val small = java.io.ByteArrayOutputStream()
+                Bitmap.createScaledBitmap(shot, 960, 540, true).compress(Bitmap.CompressFormat.JPEG, 82, small)
+                java.util.Base64.getEncoder().encodeToString(small.toByteArray()).chunked(4000).forEach { println("IMG:$it") }
                 println("SHOT items=${rows.values.sumOf { it.size }} overlaps=$overlaps")
             }
         }
