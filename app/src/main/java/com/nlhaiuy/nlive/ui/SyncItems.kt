@@ -1,5 +1,6 @@
 package com.nlhaiuy.nlive.ui
 
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import android.widget.Toast
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -52,22 +53,22 @@ fun SyncItems(onRestored: () -> Unit) {
     }
 
     if (editing) {
-        var url by remember { mutableStateOf(account.url) }
-        var user by remember { mutableStateOf(account.user) }
+        val url = rememberTextFieldState(account.url)
+        val user = rememberTextFieldState(account.user)
         val password = rememberTextFieldState(account.password)
         AlertDialog(
             onDismissRequest = { editing = false },
             title = { Text("WebDAV 账号") },
             text = {
                 Column {
-                    OutlinedTextField(url, { url = it }, label = { Text("文件夹地址（https）") }, singleLine = true)
-                    OutlinedTextField(user, { user = it }, label = { Text("用户名") }, singleLine = true)
+                    OutlinedTextField(url, label = { Text("文件夹地址（https）") }, lineLimits = TextFieldLineLimits.SingleLine)
+                    OutlinedTextField(user, label = { Text("用户名") }, lineLimits = TextFieldLineLimits.SingleLine)
                     OutlinedSecureTextField(state = password, label = { Text("应用密码") })
                 }
             },
             confirmButton = {
                 TextButton(onClick = {
-                    account = DavAccount(url.trim(), user.trim(), password.text.toString())
+                    account = DavAccount(url.text.toString().trim(), user.text.toString().trim(), password.text.toString())
                     WebDav.save(context, account)
                     editing = false
                 }) { Text("保存") }

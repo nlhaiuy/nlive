@@ -2,6 +2,9 @@
 
 package com.nlhaiuy.nlive.ui
 
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import android.view.View
 import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
@@ -112,9 +115,9 @@ fun PlayerScreen(
     var paused by remember { mutableStateOf(!player.exo.playWhenReady) }
     val landscape = ui.full
     var videoView by remember { mutableStateOf<PlayerView?>(null) }
-    var customSleep by remember { mutableStateOf<String?>(null) }
+    var customSleep by remember { mutableStateOf(false) }
     fun sleep(minutes: Int) {
-        if (minutes == CUSTOM) customSleep = "" else actions.sleep(minutes)
+        if (minutes == CUSTOM) customSleep = true else actions.sleep(minutes)
     }
 
     DisposableEffect(player) {
@@ -342,27 +345,30 @@ fun PlayerScreen(
         }
     }
 
-    customSleep?.let { text ->
-        val minutes = text.toIntOrNull()?.takeIf { it in 1..1439 }
+    if (customSleep) {
+        val input = rememberTextFieldState()
+        val minutes = input.text.toString().toIntOrNull()?.takeIf { it in 1..1439 }
         AlertDialog(
-            onDismissRequest = { customSleep = null },
+            onDismissRequest = { customSleep = false },
             title = { Text("定时关闭") },
             text = {
                 OutlinedTextField(
-                    value = text,
-                    onValueChange = { value -> customSleep = value.filter { it.isDigit() }.take(4) },
+                    state = input,
+                    inputTransformation = InputTransformation {
+                        if (length > 4 || !asCharSequence().all { it.isDigit() }) revertAllChanges()
+                    },
                     label = { Text("分钟（1-1439）") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true
+                    lineLimits = TextFieldLineLimits.SingleLine
                 )
             },
             confirmButton = {
                 TextButton(enabled = minutes != null, onClick = {
                     actions.sleep(minutes!!)
-                    customSleep = null
+                    customSleep = false
                 }) { Text("确定") }
             },
-            dismissButton = { TextButton(onClick = { customSleep = null }) { Text("取消") } }
+            dismissButton = { TextButton(onClick = { customSleep = false }) { Text("取消") } }
         )
     }
 

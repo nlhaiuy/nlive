@@ -1,5 +1,10 @@
 package com.nlhaiuy.nlive.ui
 
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -56,9 +61,16 @@ fun PlayerOptions(
             Text("彩色弹幕", Modifier.weight(1f))
             Switch(config.colorful, { onConfig(config.copy(colorful = it)) })
         }
+        val blocked = rememberTextFieldState(config.blocked)
+        val latest by rememberUpdatedState(config)
+        val save by rememberUpdatedState(onConfig)
+        LaunchedEffect(blocked) {
+            snapshotFlow { blocked.text.toString() }.collect {
+                if (it != latest.blocked) save(latest.copy(blocked = it))
+            }
+        }
         OutlinedTextField(
-            value = config.blocked,
-            onValueChange = { onConfig(config.copy(blocked = it)) },
+            state = blocked,
             label = { Text("屏蔽词（空格或逗号分隔，/正则/）") },
             modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp)
         )

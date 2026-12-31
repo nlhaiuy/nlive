@@ -2,6 +2,10 @@
 
 package com.nlhaiuy.nlive
 
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import android.app.PictureInPictureParams
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
@@ -159,7 +163,8 @@ class MainActivity : ComponentActivity() {
         var room by remember { mutableStateOf(prefs.getString("room", "") ?: "") }
         var current by remember { mutableStateOf(platform) } // 正在播放的平台
         var tab by remember { mutableIntStateOf(0) } // 0 关注 1 推荐 2 搜索
-        var keyword by remember { mutableStateOf("") }
+        val keywordState = rememberTextFieldState()
+        val keyword = keywordState.text.toString()
         var playerOpen by remember { mutableStateOf(false) }
         var listMessage by remember { mutableStateOf("") }
         var results by remember { mutableStateOf(emptyList<Room>()) }
@@ -210,7 +215,8 @@ class MainActivity : ComponentActivity() {
         var groupFilter by remember { mutableStateOf("") }
         var grouping by remember { mutableStateOf<String?>(null) }
         var managing by remember { mutableStateOf(false) }
-        var followQuery by remember { mutableStateOf("") }
+        val followQueryState = rememberTextFieldState()
+        val followQuery = followQueryState.text.toString()
         var removing by remember { mutableStateOf<String?>(null) }
         var clearing by remember { mutableStateOf(false) }
         val searchStore = remember { SearchHistory(this) }
@@ -520,7 +526,7 @@ class MainActivity : ComponentActivity() {
 
         if (managing) {
             var editing by remember { mutableStateOf<String?>(null) }
-            var name by remember { mutableStateOf("") }
+            val nameState = rememberTextFieldState()
             val names = groups.filterKeys { it in follows }.values.distinct().sorted()
             AlertDialog(
                 onDismissRequest = { managing = false },
@@ -530,18 +536,17 @@ class MainActivity : ComponentActivity() {
                         names.forEach { group ->
                             if (editing == group) Row(verticalAlignment = Alignment.CenterVertically) {
                                 OutlinedTextField(
-                                    value = name,
-                                    onValueChange = { name = it },
-                                    singleLine = true,
+                                    state = nameState,
+                                    lineLimits = TextFieldLineLimits.SingleLine,
                                     modifier = Modifier.weight(1f)
                                 )
-                                TextButton(enabled = name.isNotBlank(), onClick = {
-                                    groups = followStore.renameGroup(group, name)
+                                TextButton(enabled = nameState.text.isNotBlank(), onClick = {
+                                    groups = followStore.renameGroup(group, nameState.text.toString())
                                     editing = null
                                 }) { Text("保存") }
                             } else Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(group, Modifier.weight(1f))
-                                TextButton(onClick = { editing = group; name = group }) { Text("改名") }
+                                TextButton(onClick = { editing = group; nameState.setTextAndPlaceCursorAtEnd(group) }) { Text("改名") }
                                 TextButton(onClick = { groups = followStore.renameGroup(group, "") }) { Text("解散") }
                             }
                         }
@@ -578,21 +583,20 @@ class MainActivity : ComponentActivity() {
         )
 
         grouping?.let { entry ->
-            var name by remember(entry) { mutableStateOf(groups[entry].orEmpty()) }
+            val nameState = remember(entry) { TextFieldState(groups[entry].orEmpty()) }
             AlertDialog(
                 onDismissRequest = { grouping = null },
                 title = { Text("设置分组") },
                 text = {
                     OutlinedTextField(
-                        value = name,
-                        onValueChange = { name = it },
+                        state = nameState,
                         label = { Text("分组名（留空为不分组）") },
-                        singleLine = true
+                        lineLimits = TextFieldLineLimits.SingleLine
                     )
                 },
                 confirmButton = {
                     TextButton(onClick = {
-                        groups = followStore.setGroup(entry, name)
+                        groups = followStore.setGroup(entry, nameState.text.toString())
                         grouping = null
                     }) { Text("保存") }
                 },
@@ -637,10 +641,9 @@ class MainActivity : ComponentActivity() {
 
                 if (tab == 2) {
                     OutlinedTextField(
-                        value = keyword,
-                        onValueChange = { keyword = it },
+                        state = keywordState,
                         label = { Text(if (platform.canSearch) "房间号、链接或关键词" else "房间号或链接") },
-                        singleLine = true,
+                        lineLimits = TextFieldLineLimits.SingleLine,
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)
                     )
                     Row(Modifier.padding(horizontal = 12.dp)) {
@@ -677,7 +680,7 @@ class MainActivity : ComponentActivity() {
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         searches.forEach { word ->
-                            SuggestionChip(onClick = { keyword = word }, label = { Text(word) })
+                            SuggestionChip(onClick = { keywordState.setTextAndPlaceCursorAtEnd(word) }, label = { Text(word) })
                         }
                         TextButton(onClick = { searches = searchStore.clear() }) { Text("清空") }
                     }
@@ -705,10 +708,9 @@ class MainActivity : ComponentActivity() {
                         modifier = Modifier.padding(horizontal = 12.dp)
                     ) { Text("清空记录") }
                     if (!showHistory && follows.isNotEmpty()) OutlinedTextField(
-                        value = followQuery,
-                        onValueChange = { followQuery = it },
+                        state = followQueryState,
                         label = { Text("在关注中查找") },
-                        singleLine = true,
+                        lineLimits = TextFieldLineLimits.SingleLine,
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)
                     )
                     if (!showHistory && names.isNotEmpty()) TextButton(
