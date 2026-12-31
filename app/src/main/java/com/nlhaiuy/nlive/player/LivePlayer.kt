@@ -1,6 +1,8 @@
 package com.nlhaiuy.nlive.player
 
 import android.content.Context
+import android.os.Handler
+import android.os.SystemClock
 import androidx.annotation.OptIn
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
@@ -13,7 +15,7 @@ import com.nlhaiuy.nlive.platform.Stream
 
 /** 播放一组线路，当前线路出错时自动换下一条。 */
 @OptIn(UnstableApi::class)
-class LivePlayer(context: Context, onAllFailed: () -> Unit) {
+class LivePlayer(context: Context, private val onGiveUp: () -> Unit) {
     private val http = DefaultHttpDataSource.Factory()
     val exo = ExoPlayer.Builder(context)
         .setMediaSourceFactory(DefaultMediaSourceFactory(context).setDataSourceFactory(http))
@@ -27,38 +29,76 @@ class LivePlayer(context: Context, onAllFailed: () -> Unit) {
     val currentUrl: String? get() = lines.getOrNull(index)?.url
     var onLine: (Int) -> Unit = {}
 
+    private val recovery = Recovery()
+    private var readyAt = 0L // 当前这次开始正常播放的时间，0 表示还没播起来
+    private val handler = Handler(exo.applicationLooper)
+    private val stalled = Runnable { if (exo.playWhenReady) recover() }
+
     fun select(line: Int) {
         if (line !in lines.indices) return
         index = line
+        recovery.reset()
         start()
     }
 
     init {
         exo.addListener(object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
-                if (++index < lines.size) start() else onAllFailed()
+                handler.removeCallbacks(stalled)
+                if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
+                    exo.seekToDefaultPosition()
+                    exo.prepare()
+                } else recover()
+            }
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                handler.removeCallbacks(stalled)
+                when (playbackState) {
+                    Player.STATE_READY -> if (readyAt == 0L) readyAt = SystemClock.elapsedRealtime()
+                    Player.STATE_BUFFERING -> handler.postDelayed(stalled, STALL)
+                    // 直播不该播完，多半是地址过期或连接被掐断
+                    Player.STATE_ENDED -> recover()
+                    else -> Unit
+                }
             }
         })
+    }
+
+    private fun recover() {
+        if (lines.isEmpty()) return
+        val stable = readyAt != 0L && SystemClock.elapsedRealtime() - readyAt >= STABLE
+        val next = recovery.next(index, lines.size, stable)
+        if (next == null) {
+            exo.stop()
+            onGiveUp()
+        } else {
+            index = next
+            start(exo.playWhenReady) // 暂停时断开，重连后保持暂停
+        }
     }
 
     fun play(newLines: List<Stream>) {
         lines = newLines
         index = 0
+        recovery.reset()
         start()
     }
 
-    private fun start() {
+    private fun start(playWhenReady: Boolean = true) {
+        handler.removeCallbacks(stalled)
+        readyAt = 0L
         val line = lines.getOrNull(index) ?: return
         http.setDefaultRequestProperties(line.headers)
         exo.setMediaItem(MediaItem.fromUri(line.url))
         exo.prepare()
-        exo.playWhenReady = true
+        exo.playWhenReady = playWhenReady
         onLine(index)
     }
 
     /** 离开播放页时停止并清空线路。 */
     fun stop() {
         lines = emptyList()
+        handler.removeCallbacks(stalled)
         exo.stop()
         exo.clearMediaItems()
     }
@@ -76,5 +116,10 @@ class LivePlayer(context: Context, onAllFailed: () -> Unit) {
         exo.seekToDefaultPosition()
         exo.prepare()
         exo.play()
+    }
+
+    private companion object {
+        const val STALL = 15_000L // 连续缓冲这么久就换线
+        const val STABLE = 20_000L // 播够这么久才算这条线路没问题
     }
 }

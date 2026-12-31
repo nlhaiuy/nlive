@@ -10,6 +10,7 @@ import android.app.PictureInPictureParams
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -172,8 +173,9 @@ class MainActivity : ComponentActivity() {
         var info by remember { mutableStateOf<PlayInfo?>(null) }
         var message by remember { mutableStateOf("") }
         var job by remember { mutableStateOf<Job?>(null) }
+        var dropped by remember { mutableIntStateOf(0) } // 所有线路都断开的次数
         val player = remember {
-            LivePlayer(this) { message = "所有线路都失败了，请重试" }
+            LivePlayer(this) { dropped++ }
         }
 
         val followStore = remember { Follows(this) }
@@ -310,7 +312,7 @@ class MainActivity : ComponentActivity() {
             else bars.show(WindowInsetsCompat.Type.systemBars())
         }
 
-        fun load(target: LivePlatform, id: String, quality: Int? = null) {
+        fun load(target: LivePlatform, id: String, quality: Int? = null, keepQuality: Boolean = true) {
             job?.cancel()
             val entering = target != current || id != playing
             if (entering) {
@@ -354,7 +356,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     val edit = prefs.edit().putString("platform", target.key)
-                    if (quality != null) edit.putInt("quality_${target.key}", quality)
+                    if (quality != null && keepQuality) edit.putInt("quality_${target.key}", quality)
                     edit.apply()
                     message = if (target.hasDanmaku) "" else "${target.name}暂不支持弹幕"
                 } catch (e: CancellationException) {
@@ -374,6 +376,21 @@ class MainActivity : ComponentActivity() {
             playerOpen = false
             requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             refresh++
+        }
+
+        // 线路全断时重新取一次地址（地址会过期）；短时间内又断就停下来让用户决定
+        var refetchedAt by remember { mutableLongStateOf(0L) }
+        LaunchedEffect(dropped) {
+            if (dropped == 0 || !playerOpen || playing.isEmpty()) return@LaunchedEffect
+            val quality = info?.current
+            info = null
+            val now = SystemClock.elapsedRealtime()
+            if (now - refetchedAt > 60_000L) {
+                refetchedAt = now
+                load(current, room, quality, keepQuality = false)
+            } else {
+                message = "所有线路都失败了，请重试"
+            }
         }
 
         BackHandler(enabled = playerOpen) { if (full) toggleFullscreen() else closePlayer() }
@@ -792,6 +809,10 @@ class MainActivity : ComponentActivity() {
                         LoadingIndicator(Modifier.align(Alignment.CenterHorizontally))
                     } else if (listMessage.isNotEmpty()) {
                         Text(listMessage, Modifier.padding(12.dp))
+                        if (listMessage != "没有结果") TextButton(
+                            onClick = { fetchPage(if (results.isEmpty()) 1 else page + 1) },
+                            modifier = Modifier.padding(horizontal = 12.dp)
+                        ) { Text("重试") }
                     }
                     PullToRefreshBox(
                         isRefreshing = false,
