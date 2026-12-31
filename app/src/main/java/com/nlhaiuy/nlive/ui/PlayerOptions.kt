@@ -7,6 +7,9 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -30,37 +33,31 @@ fun PlayerOptions(
 ) {
     Column(modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp)) {
         if (info != null && info.qualities.isNotEmpty()) {
-            Text("清晰度", style = MaterialTheme.typography.titleMedium)
+            Title("清晰度")
             Choices(info.qualities, { it.id == info.current }, { it.name }, { onQuality(it.id) })
         }
         if (lineCount > 1) {
-            Text("线路", style = MaterialTheme.typography.titleMedium)
+            Title("线路")
             Choices((0 until lineCount).toList(), { it == line }, { "线路${it + 1}" }, onLine)
         }
-        Text("弹幕字号 ${config.size.toInt()}", Modifier.padding(top = 12.dp))
-        ValueSlider(config.size, { onConfig(config.copy(size = it)) }, valueRange = 12f..28f)
-        Text("不透明度 ${(config.opacity * 100).toInt()}%")
-        ValueSlider(config.opacity, { onConfig(config.copy(opacity = it)) }, valueRange = 0.2f..1f)
-        Text("滚动速度 ${"%.1f".format(config.speed)}x")
-        ValueSlider(config.speed, { onConfig(config.copy(speed = it)) }, valueRange = 0.5f..2f)
-        Text("显示区域 ${(config.area * 100).toInt()}%")
-        ValueSlider(config.area, { onConfig(config.copy(area = it)) }, valueRange = 0.25f..1f)
-        Text("顶部留白 ${(config.top * 100).toInt()}%")
-        ValueSlider(config.top, { onConfig(config.copy(top = it)) }, valueRange = 0f..0.5f)
-        Text("描边粗细 ${"%.1f".format(config.stroke)}")
-        ValueSlider(config.stroke, { onConfig(config.copy(stroke = it)) }, valueRange = 0f..2.5f)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("过滤屏幕上的重复弹幕", Modifier.weight(1f))
-            Switch(config.merge, { onConfig(config.copy(merge = it)) })
+            Title("弹幕", Modifier.weight(1f))
+            // 只复位外观，屏蔽词保留
+            TextButton(onClick = { onConfig(DanmakuConfig(blocked = config.blocked)) }) { Text("恢复默认") }
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("弹幕加粗", Modifier.weight(1f))
-            Switch(config.bold, { onConfig(config.copy(bold = it)) })
+        SliderRow("字号", "${config.size.toInt()}", config.size, 12f..28f) { onConfig(config.copy(size = it)) }
+        SliderRow("不透明度", "${(config.opacity * 100).toInt()}%", config.opacity, 0.2f..1f) {
+            onConfig(config.copy(opacity = it))
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("彩色弹幕", Modifier.weight(1f))
-            Switch(config.colorful, { onConfig(config.copy(colorful = it)) })
+        SliderRow("速度", "${"%.1f".format(config.speed)}x", config.speed, 0.5f..2f) { onConfig(config.copy(speed = it)) }
+        SliderRow("显示区域", "${(config.area * 100).toInt()}%", config.area, 0.25f..1f) {
+            onConfig(config.copy(area = it))
         }
+        SliderRow("顶部留白", "${(config.top * 100).toInt()}%", config.top, 0f..0.5f) { onConfig(config.copy(top = it)) }
+        SliderRow("描边", "%.1f".format(config.stroke), config.stroke, 0f..2.5f) { onConfig(config.copy(stroke = it)) }
+        SwitchRow("合并重复弹幕", config.merge) { onConfig(config.copy(merge = it)) }
+        SwitchRow("加粗", config.bold) { onConfig(config.copy(bold = it)) }
+        SwitchRow("彩色弹幕", config.colorful) { onConfig(config.copy(colorful = it)) }
         val blocked = rememberTextFieldState(config.blocked)
         val latest by rememberUpdatedState(config)
         val save by rememberUpdatedState(onConfig)
@@ -75,4 +72,42 @@ fun PlayerOptions(
             modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp)
         )
     }
+}
+
+@Composable
+private fun Title(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text,
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = modifier.padding(top = 8.dp, bottom = 4.dp)
+    )
+}
+
+/** 名称、滑块、数值排在一行。 */
+@Composable
+private fun SliderRow(
+    name: String,
+    text: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    onChange: (Float) -> Unit
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(name, Modifier.width(72.dp), style = MaterialTheme.typography.bodyMedium)
+        ValueSlider(value, onChange, valueRange = range, modifier = Modifier.weight(1f))
+        Text(text, Modifier.width(48.dp), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.End)
+    }
+}
+
+@Composable
+private fun SwitchRow(name: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().toggleable(value = checked, role = Role.Switch, onValueChange = onChange),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        Switch(checked, onCheckedChange = null)
+    }
+    Spacer(Modifier.height(12.dp))
 }
