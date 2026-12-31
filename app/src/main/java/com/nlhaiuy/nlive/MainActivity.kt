@@ -10,6 +10,9 @@ import android.app.PictureInPictureParams
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.os.Bundle
+import com.nlhaiuy.nlive.ui.Listing
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.FocusRequester
@@ -175,9 +178,6 @@ class MainActivity : ComponentActivity() {
         val keywordState = rememberTextFieldState()
         val keyword = keywordState.text.toString()
         var playerOpen by remember { mutableStateOf(false) }
-        var listMessage by remember { mutableStateOf("") }
-        var results by remember { mutableStateOf(emptyList<Room>()) }
-        var listJob by remember { mutableStateOf<Job?>(null) }
         var info by remember { mutableStateOf<PlayInfo?>(null) }
         var message by remember { mutableStateOf("") }
         var job by remember { mutableStateOf<Job?>(null) }
@@ -192,10 +192,11 @@ class MainActivity : ComponentActivity() {
         val historyStore = remember { History(this) }
         var history by remember { mutableStateOf(historyStore.load()) }
         var showHistory by remember { mutableStateOf(false) }
-        var page by remember { mutableIntStateOf(1) }
-        var loader by remember { mutableStateOf<(suspend (Int) -> List<Room>)?>(null) }
-        var hasMore by remember { mutableStateOf(false) }
-        var listTitle by remember { mutableStateOf("") }
+        val listings = remember { mutableMapOf<String, Listing>() }
+        fun listing(tab: Int, platform: LivePlatform) = listings.getOrPut("$tab:${platform.key}") { Listing() }
+        val list = listing(tab, platform)
+        val followGrid = rememberLazyGridState()
+        val historyGrid = rememberLazyGridState()
         var showCategories by remember { mutableStateOf(false) }
         var meta by remember { mutableStateOf<Room?>(null) }
         var loginFor by remember { mutableStateOf<Account?>(null) }
@@ -405,42 +406,70 @@ class MainActivity : ComponentActivity() {
 
         BackHandler(enabled = playerOpen) { if (full) toggleFullscreen() else closePlayer() }
 
-        fun fetchPage(number: Int) {
-            val request = loader ?: return
-            listJob?.cancel()
-            listJob = scope.launch {
-                listMessage = "加载中…"
+        fun fetchPage(target: Listing, number: Int) {
+            val request = target.loader ?: return
+            target.job?.cancel()
+            target.job = scope.launch {
+                target.message = "加载中…"
                 try {
                     val items = request(number)
-                    val before = results.size
-                    results = (results + items).distinctBy { it.id }
-                    page = number
-                    hasMore = platform.paged && results.size > before
-                    listMessage = if (results.isEmpty()) "没有结果" else ""
+                    val before = target.results.size
+                    target.results = (target.results + items).distinctBy { it.id }
+                    target.page = number
+                    target.hasMore = target.paged && target.results.size > before
+                    target.message = if (target.results.isEmpty()) "没有结果" else ""
+                    if (number == 1) target.loadedAt = SystemClock.elapsedRealtime()
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    listMessage = e.message ?: "加载失败"
+                    target.message = e.message ?: "加载失败"
                 }
             }
         }
 
-        fun browse(title: String, request: suspend (Int) -> List<Room>) {
-            listTitle = title
-            results = emptyList()
-            hasMore = false
-            loader = request
-            fetchPage(1)
+        fun browse(target: Listing, source: LivePlatform, title: String, request: suspend (Int) -> List<Room>) {
+            target.title = title
+            target.results = emptyList()
+            target.grid = LazyGridState()
+            target.hasMore = false
+            target.paged = source.paged
+            target.loader = request
+            fetchPage(target, 1)
         }
+
+        fun recommend(source: LivePlatform) = browse(listing(1, source), source, "推荐") { source.recommend(it) }
 
         fun select(newTab: Int, newPlatform: LivePlatform) {
             tab = newTab
             platform = newPlatform
-            listJob?.cancel()
-            results = emptyList()
-            hasMore = false
-            listMessage = ""
-            if (newTab == 1) browse("推荐") { newPlatform.recommend(it) }
+            prefs.edit().putString("platform", newPlatform.key).apply()
+            if (newTab != 1) return
+            val target = listing(1, newPlatform)
+            val loader = target.loader
+            val loading = target.job?.isActive == true
+            when {
+                loader == null -> recommend(newPlatform)
+                loading -> Unit
+                // 没加载出来，或放了很久，重新取
+                target.results.isEmpty() || SystemClock.elapsedRealtime() - target.loadedAt > 10 * 60_000L ->
+                    browse(target, newPlatform, target.title, loader)
+            }
+        }
+
+        /** 再点一次当前页：先回到顶部，已经在顶部就刷新。 */
+        fun reselect() {
+            val grid = when (tab) {
+                0 -> if (showHistory) historyGrid else followGrid
+                1, 2 -> list.grid
+                else -> return
+            }
+            if (grid.firstVisibleItemIndex > 0 || grid.firstVisibleItemScrollOffset > 0) {
+                scope.launch { grid.animateScrollToItem(0) }
+            } else if (tab == 0) {
+                refresh++
+            } else if (tab == 1) {
+                list.loader?.let { browse(list, platform, list.title, it) }
+            }
         }
 
         LaunchedEffect(sleepMinutes) {
@@ -547,7 +576,7 @@ class MainActivity : ComponentActivity() {
             onSelect = { category: Category ->
                 val target = platform
                 showCategories = false
-                browse(category.name) { target.categoryRooms(category, it) }
+                browse(listing(1, target), target, category.name) { target.categoryRooms(category, it) }
             },
             onDismiss = { showCategories = false }
         )
@@ -652,6 +681,7 @@ class MainActivity : ComponentActivity() {
             )
         }
 
+        BackHandler(enabled = tab != settings.startTab) { select(settings.startTab, platform) }
         Scaffold(
             topBar = {
                 TopAppBar(
@@ -699,7 +729,7 @@ class MainActivity : ComponentActivity() {
                         .forEachIndexed { index, (label, icon) ->
                             ShortNavigationBarItem(
                                 selected = tab == index,
-                                onClick = { select(index, platform) },
+                                onClick = { if (tab == index) reselect() else select(index, platform) },
                                 icon = { Icon(icon, contentDescription = null) },
                                 label = { Text(label) }
                             )
@@ -737,7 +767,7 @@ class MainActivity : ComponentActivity() {
                         val target = platform
                         val text = keyword.trim()
                         searches = searchStore.add(text)
-                        browse("搜索结果") { target.search(text, it) }
+                        browse(listing(2, target), target, "搜索结果") { target.search(text, it) }
                     }
                     OutlinedTextField(
                         state = keywordState,
@@ -769,7 +799,7 @@ class MainActivity : ComponentActivity() {
                         if (platform.canSearch) Button(onClick = find, enabled = keyword.isNotBlank()) { Text("搜索") }
                         FilledTonalButton(onClick = enter, enabled = keyword.isNotBlank()) { Text("进入房间") }
                     }
-                    if (searches.isNotEmpty() && platform.canSearch && results.isEmpty()) Row(
+                    if (searches.isNotEmpty() && platform.canSearch && list.results.isEmpty()) Row(
                         Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
@@ -822,6 +852,7 @@ class MainActivity : ComponentActivity() {
                         },
                         onMore = { history = historyStore.remove(it.key) },
                         moreIcon = Icons.Filled.Close,
+                        state = historyGrid,
                         modifier = Modifier.weight(1f)
                     ) else PullToRefreshBox(
                         isRefreshing = false,
@@ -834,6 +865,7 @@ class MainActivity : ComponentActivity() {
                         query = if (finding) followQuery else "",
                         onOpen = { target, id -> load(target, id) },
                         onMore = { menuFor = it },
+                        state = followGrid,
                         modifier = Modifier.fillMaxSize()
                     )
                     }
@@ -867,30 +899,34 @@ class MainActivity : ComponentActivity() {
                         }
                     )
                 } else {
-                    if (tab == 1 && listTitle != "推荐") Text(
-                        listTitle,
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.padding(horizontal = 16.dp)
-                    )
-                    if (listMessage == "加载中…") {
+                    if (tab == 1 && list.title != "推荐") {
+                        BackHandler { recommend(platform) } // 从分区返回推荐
+                        Text(
+                            list.title,
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.padding(horizontal = 16.dp)
+                        )
+                    }
+                    if (list.message == "加载中…") {
                         LoadingIndicator(Modifier.align(Alignment.CenterHorizontally))
-                    } else if (listMessage.isNotEmpty()) {
-                        Text(listMessage, Modifier.padding(12.dp))
-                        if (listMessage != "没有结果") TextButton(
-                            onClick = { fetchPage(if (results.isEmpty()) 1 else page + 1) },
+                    } else if (list.message.isNotEmpty()) {
+                        Text(list.message, Modifier.padding(12.dp))
+                        if (list.message != "没有结果") TextButton(
+                            onClick = { fetchPage(list, if (list.results.isEmpty()) 1 else list.page + 1) },
                             modifier = Modifier.padding(horizontal = 12.dp)
                         ) { Text("重试") }
                     }
                     PullToRefreshBox(
                         isRefreshing = false,
-                        onRefresh = { loader?.let { browse(listTitle, it) } },
+                        onRefresh = { list.loader?.let { browse(list, platform, list.title, it) } },
                         modifier = Modifier.weight(1f)
                     ) {
                     RoomGrid(
-                        cards = results.map { Card(it.id, it, if (it.isLive) "" else "未开播") },
+                        cards = list.results.map { Card(it.id, it, if (it.isLive) "" else "未开播") },
                         onOpen = { load(platform, it.room.id) },
-                        onLoadMore = if (hasMore && listMessage != "加载中…") {
-                            { fetchPage(page + 1) }
+                        state = list.grid,
+                        onLoadMore = if (list.hasMore && list.message != "加载中…") {
+                            { fetchPage(list, list.page + 1) }
                         } else null,
                         modifier = Modifier.fillMaxSize()
                     )
