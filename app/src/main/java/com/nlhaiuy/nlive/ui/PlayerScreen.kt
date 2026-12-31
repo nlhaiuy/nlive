@@ -233,7 +233,8 @@ fun PlayerScreen(
                                     ) { menuOpen = it }
                                 }
                                 RoomMenu(ui.platform, ui.roomId, player, { videoView }) { menuOpen = it }
-                                IconButton(onClick = { panel = true; controls = false }) {
+                                // 竖屏时下方工具栏已经有设置按钮
+                                if (ui.full) IconButton(onClick = { panel = true; controls = false }) {
                                     Icon(Icons.Filled.Settings, "设置", tint = Color.White)
                                 }
                             }
