@@ -6,7 +6,7 @@ plugins {
 android {
     namespace = "com.nlhaiuy.nlive"
     compileSdk {
-        version = release(37) { minorApiLevel = 1 }
+        version = release(37) { minorApiLevel = 2 }
     }
     defaultConfig {
         applicationId = "com.nlhaiuy.nlive"
@@ -14,7 +14,7 @@ android {
         targetSdk = 35
         // 每次打包递增，用于判断是否有新版本
         versionCode = 100 + (System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 0)
-        versionName = "1.12"
+        versionName = "1.13"
     }
     buildFeatures {
         compose = true
@@ -28,7 +28,7 @@ android {
 
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2026.12.00"))
-    implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.material3:material3:1.6.0-alpha03")
     implementation("androidx.compose.material:material-icons-core")
     implementation("io.coil-kt.coil3:coil-compose:3.7.0")
     implementation("io.coil-kt.coil3:coil-network-okhttp:3.7.0")
