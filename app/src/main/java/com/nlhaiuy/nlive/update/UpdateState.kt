@@ -3,6 +3,7 @@ package com.nlhaiuy.nlive.update
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -18,16 +19,32 @@ class UpdateState(private val context: Context, private val watching: () -> Bool
     var busy by mutableStateOf(false)
         private set
 
-    /** 启动时调用。已授权且还没开始观看时直接安装，避免打断直播。 */
+    /** 自动检查失败的原因，只在设置页显示，不打扰观看。 */
+    var failure by mutableStateOf("")
+        private set
+
+    private var checking = false
+    private var checkedAt: Long? = null
+
+    /** 启动和回到前台时调用。已授权且没在观看时直接安装，避免打断直播。 */
     suspend fun checkOnLaunch() {
-        release = try {
-            Updater.check(context)
+        val last = checkedAt
+        if (checking || busy || (last != null && SystemClock.elapsedRealtime() - last < INTERVAL)) return
+        checking = true
+        try {
+            release = Updater.check(context)
+            checkedAt = SystemClock.elapsedRealtime() // 失败时不记录，下次回到前台再查
+            failure = ""
+            if (release != null && !watching() && Updater.awaitRunning() && Updater.authorized() && !watching()) {
+                update(manual = false)
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            null // 检查失败不打扰观看
+            failure = "上次自动检查失败：${e.message}"
+        } finally {
+            checking = false
         }
-        if (release != null && Updater.authorized() && !watching()) update(manual = false)
     }
 
     /** 设置页手动检查，结果和错误都显示出来。 */
@@ -37,6 +54,7 @@ class UpdateState(private val context: Context, private val watching: () -> Bool
         status = "正在检查…"
         try {
             release = Updater.check(context)
+            failure = ""
             status = release?.let { "发现新版本 v${it.code}" } ?: "已是最新版本"
         } catch (e: CancellationException) {
             throw e
@@ -76,5 +94,9 @@ class UpdateState(private val context: Context, private val watching: () -> Bool
         } finally {
             busy = false
         }
+    }
+
+    private companion object {
+        const val INTERVAL = 10 * 60 * 1000L
     }
 }

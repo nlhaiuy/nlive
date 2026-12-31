@@ -263,7 +263,6 @@ class MainActivity : ComponentActivity() {
         LaunchedEffect(danmakuOn) { if (!danmakuOn) danmakuView.clear() }
 
         val updates = remember { UpdateState(this) { watching } }
-        LaunchedEffect(Unit) { if (settings.autoUpdate) updates.checkOnLaunch() }
 
         DisposableEffect(Unit) {
             val observer = LifecycleEventObserver { _, event ->
@@ -284,6 +283,8 @@ class MainActivity : ComponentActivity() {
                     player.audioOnly(false)
                     if (!player.exo.isPlaying) player.resume()
                     refresh++ // 回到前台时刷新开播状态
+                    // 注册监听时也会收到一次，所以冷启动同样走这里
+                    if (settings.autoUpdate) lifecycleScope.launch { updates.checkOnLaunch() }
                 }
             }
             lifecycle.addObserver(observer)

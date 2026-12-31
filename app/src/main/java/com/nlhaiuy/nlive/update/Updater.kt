@@ -8,11 +8,16 @@ import android.os.IBinder
 import android.os.ParcelFileDescriptor
 import androidx.core.content.pm.PackageInfoCompat
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONException
+import org.json.JSONObject
 import rikka.shizuku.Shizuku
 import java.io.File
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlin.coroutines.resume
@@ -23,40 +28,101 @@ object Updater {
     private const val REPO = "https://github.com/nlhaiuy/nlive"
     const val DOWNLOAD_PAGE = "$REPO/releases/latest"
 
-    /** 有新版本时返回它，否则返回 null。用网页跳转取版本号，不受接口调用次数限制。 */
+    private const val API = "https://api.github.com/repos/nlhaiuy/nlive/releases/latest"
+
+    /**
+     * 有新版本时返回它，否则返回 null。
+     * 先用网页跳转取版本号（不限次数），连不上时换接口再试，最后回到网页。
+     */
     suspend fun check(context: Context): Release? = withContext(Dispatchers.IO) {
-        val conn = URL(DOWNLOAD_PAGE).openConnection() as HttpURLConnection
-        val location = try {
-            conn.connectTimeout = 8000
-            conn.readTimeout = 15000
-            conn.instanceFollowRedirects = false
-            check(conn.responseCode in 300..399) { "请求失败 ${conn.responseCode}" }
-            conn.getHeaderField("Location").orEmpty()
-        } finally {
-            conn.disconnect()
-        }
-        val code = location.substringAfterLast("/v").toLongOrNull() ?: error("没有读到版本号")
+        val code = retrying(::latestFromPage, ::latestFromApi, ::latestFromPage)
         val installed = PackageInfoCompat.getLongVersionCode(
             context.packageManager.getPackageInfo(context.packageName, 0)
         )
         if (code > installed) Release(code, "$REPO/releases/download/v$code/nlive.apk") else null
     }
 
-    suspend fun download(context: Context, release: Release): File = withContext(Dispatchers.IO) {
-        val file = File(context.cacheDir, "update.apk")
-        open(release.url).inputStream.use { input -> file.outputStream().use { input.copyTo(it) } }
-        val name = context.packageManager.getPackageArchiveInfo(file.path, 0)?.packageName
-        check(name == context.packageName) { "安装包不正确" }
-        file
+    internal fun latestFromPage(): Long {
+        val conn = connect(DOWNLOAD_PAGE)
+        try {
+            conn.instanceFollowRedirects = false
+            check(conn.responseCode in 300..399) { "请求失败 ${conn.responseCode}" }
+            val location = conn.getHeaderField("Location").orEmpty()
+            return location.substringAfterLast("/v").toLongOrNull() ?: error("没有读到版本号")
+        } finally {
+            conn.disconnect()
+        }
     }
 
-    private fun open(url: String): HttpURLConnection {
+    internal fun latestFromApi(): Long {
+        val conn = connect(API)
+        try {
+            check(conn.responseCode == 200) { "请求失败 ${conn.responseCode}" }
+            val json = conn.inputStream.bufferedReader().use { it.readText() }
+            return JSONObject(json).getString("tag_name").removePrefix("v").toLongOrNull()
+                ?: error("没有读到版本号")
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    /** 依次尝试，间隔 2 秒；全部失败时抛出最后一个错误。 */
+    private suspend fun <T> retrying(vararg attempts: () -> T): T {
+        var failure: IOException? = null
+        var other: IllegalStateException? = null
+        attempts.forEachIndexed { index, attempt ->
+            if (index > 0) delay(2000)
+            try {
+                return attempt()
+            } catch (e: IOException) {
+                failure = e
+                other = null
+            } catch (e: IllegalStateException) {
+                other = e
+            } catch (e: JSONException) {
+                other = IllegalStateException("返回内容无法解析", e)
+            }
+        }
+        throw other ?: failure ?: IllegalStateException("检查失败")
+    }
+
+    suspend fun download(context: Context, release: Release): File = withContext(Dispatchers.IO) {
+        val file = File(context.cacheDir, "update.apk")
+        val fetch = {
+            val conn = connect(release.url)
+            try {
+                check(conn.responseCode == 200) { "请求失败 ${conn.responseCode}" }
+                conn.inputStream.use { input -> file.outputStream().use { input.copyTo(it) } }
+                val name = context.packageManager.getPackageArchiveInfo(file.path, 0)?.packageName
+                check(name == context.packageName) { "安装包不完整" }
+                file
+            } finally {
+                conn.disconnect()
+            }
+        }
+        retrying(fetch, fetch, fetch)
+    }
+
+    private fun connect(url: String): HttpURLConnection {
         val conn = URL(url).openConnection() as HttpURLConnection
         conn.connectTimeout = 8000
         conn.readTimeout = 15000
-        check(conn.responseCode == 200) { "请求失败 ${conn.responseCode}" }
         return conn
     }
+
+    /** 应用刚启动时 Shizuku 的连接可能还没送到，稍等一会儿。 */
+    suspend fun awaitRunning(): Boolean = withTimeoutOrNull(5000) {
+        suspendCancellableCoroutine<Unit> { cont ->
+            val listener = object : Shizuku.OnBinderReceivedListener {
+                override fun onBinderReceived() {
+                    Shizuku.removeBinderReceivedListener(this)
+                    if (cont.isActive) cont.resume(Unit)
+                }
+            }
+            cont.invokeOnCancellation { Shizuku.removeBinderReceivedListener(listener) }
+            Shizuku.addBinderReceivedListenerSticky(listener)
+        }
+    } != null
 
     fun running(): Boolean = Shizuku.pingBinder() && !Shizuku.isPreV11()
 

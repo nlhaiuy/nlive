@@ -76,7 +76,7 @@ fun SettingsPage(
         )
         ListItem(
             content = { Text("检查更新") },
-            supportingContent = { Text(updates.status.ifEmpty { "从 GitHub 获取最新版本" }) },
+            supportingContent = { Text(updates.status.ifEmpty { updates.failure.ifEmpty { "从 GitHub 获取最新版本" } }) },
             trailingContent = {
                 Button(
                     onClick = {
