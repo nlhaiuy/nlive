@@ -2,6 +2,7 @@ package com.nlhaiuy.nlive.ui
 
 import android.app.Activity
 import android.media.AudioManager
+import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -37,7 +38,11 @@ fun VideoGestures(onTap: () -> Unit, onDoubleTap: () -> Unit, modifier: Modifier
                     onDragStart = { start ->
                         left = start.x < size.width / 2
                         level = if (left) {
-                            activity.window.attributes.screenBrightness.takeIf { it >= 0 } ?: 0.5f
+                            // 第一次调节时从系统当前亮度起步，避免突然跳变
+                            activity.window.attributes.screenBrightness.takeIf { it >= 0 }
+                                ?: (Settings.System.getInt(
+                                    activity.contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128
+                                ) / 255f).coerceIn(0f, 1f)
                         } else {
                             audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() /
                                 audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)

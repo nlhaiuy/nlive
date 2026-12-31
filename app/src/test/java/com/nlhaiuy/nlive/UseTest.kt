@@ -36,6 +36,14 @@ class UseTest {
         settle(3)
     }
 
+    private fun keptOn(scenario: ActivityScenario<MainActivity>): Boolean {
+        var on = false
+        scenario.onActivity {
+            on = it.window.attributes.flags and android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON != 0
+        }
+        return on
+    }
+
     /** 列表当前的纵向滚动值。 */
     private fun scrolled(): Float = rule.onAllNodes(hasScrollToIndexAction()).onLast()
         .fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
@@ -75,7 +83,22 @@ class UseTest {
                 .performSemanticsAction(SemanticsActions.OnClick)
             settle(5)
             assertTrue(rule.onAllNodesWithText("醒目留言").fetchSemanticsNodes().isNotEmpty())
+            assertTrue(keptOn(scenario))
+            // 全屏换台
+            RuntimeEnvironment.setQualifiers("+land")
+            settle(3)
+            val switch = rule.onAllNodesWithText("换台").fetchSemanticsNodes()
+            println("USE switchButtons=${switch.size}")
+            if (switch.isNotEmpty()) {
+                tap("换台")
+                assertTrue(rule.onAllNodesWithText("没有正在直播的关注").fetchSemanticsNodes().isNotEmpty())
+                println("USE switchPanel=shown")
+                back()
+            }
+            RuntimeEnvironment.setQualifiers("+port")
+            settle(3)
             back()
+            assertTrue(!keptOn(scenario))
             println("USE afterRoom=${scrolled()}")
             assertEquals(before, scrolled(), 1f)
 
