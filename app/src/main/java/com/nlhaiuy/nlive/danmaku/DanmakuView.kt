@@ -18,7 +18,7 @@ import kotlin.math.min
  * 轨道排满时短暂排队，超时丢弃。
  */
 class DanmakuView(context: Context) : View(context) {
-    private class Item(val text: String, val image: Bitmap, val lane: Int, var x: Float, val speed: Float)
+    private class Item(val text: String, val image: Bitmap, val lane: Int, var x: Float, var speed: Float)
     private class Pending(val text: String, val color: Int, var age: Float = 0f)
 
     private val density = resources.displayMetrics.density
@@ -28,6 +28,7 @@ class DanmakuView(context: Context) : View(context) {
     private val pending = ArrayDeque<Pending>()
     private var lineHeight = 0f
     private var baseline = 0f
+    private var laidWidth = 0 // 上一次有效布局的宽度
 
     private var running = false
     private var lastFrame = 0L
@@ -91,8 +92,7 @@ class DanmakuView(context: Context) : View(context) {
     }
 
     private fun place(next: Pending): Boolean {
-        val usable = height * config.area.coerceAtMost(1f - config.top)
-        val lanes = (usable / lineHeight).toInt().coerceAtLeast(1)
+        val lanes = lanes()
         val textWidth = textPaint.measureText(next.text)
         // 基准约 8 秒横穿屏幕，长弹幕最多快 35%
         val base = width / 8f * config.speed
@@ -152,10 +152,34 @@ class DanmakuView(context: Context) : View(context) {
         super.onDetachedFromWindow()
     }
 
+    /** 竖屏和全屏切换时保留屏上的弹幕，按新宽度换算位置和速度。 */
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        clear()
+        if (w <= 0 || h <= 0) return
+        if (laidWidth > 0 && laidWidth != w) {
+            val scale = w.toFloat() / laidWidth
+            items.forEach {
+                it.x *= scale
+                it.speed *= scale
+            }
+        }
+        laidWidth = w
+        // 放不下的轨道和变窄后挤在一起的弹幕去掉
+        val lanes = lanes()
+        val ends = HashMap<Int, Float>()
+        items.removeAll { item ->
+            val overlaps = item.x < (ends[item.lane] ?: -Float.MAX_VALUE)
+            if (!overlaps) ends[item.lane] = item.x + item.image.width
+            item.lane >= lanes || overlaps
+        }
+        // 重新挂上帧回调，避免布局切换后停住
+        stop()
+        if (items.isNotEmpty() || pending.isNotEmpty()) start()
+        invalidate()
     }
+
+    private fun lanes(): Int =
+        (height * config.area.coerceAtMost(1f - config.top) / lineHeight).toInt().coerceAtLeast(1)
 
     override fun onDraw(canvas: Canvas) {
         val top = height * config.top + 2 * density

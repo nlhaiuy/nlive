@@ -1,5 +1,7 @@
 package com.nlhaiuy.nlive.ui
 
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.widget.Toast
@@ -39,12 +41,17 @@ fun FollowTextItems(onRestored: () -> Unit) {
     )
 
     if (importing) {
-        var text by remember { mutableStateOf("") }
+        val input = rememberTextFieldState()
+        val text = input.text.toString()
         AlertDialog(
             onDismissRequest = { importing = false },
             title = { Text("导入关注") },
             text = {
-                OutlinedTextField(text, { text = it }, label = { Text("粘贴直播间链接，一行一个") }, maxLines = 8)
+                OutlinedTextField(
+                    state = input,
+                    label = { Text("粘贴直播间链接，一行一个") },
+                    lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 8)
+                )
             },
             confirmButton = {
                 TextButton(enabled = text.isNotBlank(), onClick = {
