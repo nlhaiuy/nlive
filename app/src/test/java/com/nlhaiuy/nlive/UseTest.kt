@@ -85,6 +85,9 @@ class UseTest {
             settle(5)
             assertTrue(rule.onAllNodesWithText("醒目留言").fetchSemanticsNodes().isNotEmpty())
             assertTrue(keptOn(scenario))
+            tap("醒目留言")
+            println("USE superchatTab=${rule.onAllNodesWithText("暂无醒目留言").fetchSemanticsNodes().size}")
+            tap("聊天")
             // 全屏换台
             RuntimeEnvironment.setQualifiers("+land")
             settle(3)

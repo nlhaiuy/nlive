@@ -580,6 +580,8 @@ class MainActivity : ComponentActivity() {
                     config = {
                         config = it
                         it.save(this@MainActivity)
+                        // 新屏蔽的内容也从聊天列表里拿掉
+                        chat.removeAll { item -> item.message.price == 0 && it.blocks(item.message.text) }
                         danmakuView.config = it
                     },
                     open = { target, id -> load(target, id) }

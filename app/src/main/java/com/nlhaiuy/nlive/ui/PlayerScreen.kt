@@ -6,6 +6,12 @@ import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import com.nlhaiuy.nlive.platform.Danmaku
+import kotlinx.coroutines.launch
 import android.view.View
 import android.view.WindowManager
 import android.view.ViewGroup
@@ -120,6 +126,9 @@ fun PlayerScreen(
     val landscape = ui.full
     var videoView by remember { mutableStateOf<PlayerView?>(null) }
     var customSleep by remember { mutableStateOf(false) }
+    var picked by remember { mutableStateOf<Danmaku?>(null) } // 长按选中的弹幕
+    val tabs = rememberPagerState { 3 }
+    val scope = rememberCoroutineScope()
     fun sleep(minutes: Int) {
         if (minutes == CUSTOM) customSleep = true else actions.sleep(minutes)
     }
@@ -336,21 +345,28 @@ fun PlayerScreen(
 
         if (!ui.full && !ui.inPip) {
             AnchorBar(ui, actions)
-            var tab by remember { mutableIntStateOf(0) }
-            SecondaryTabRow(selectedTabIndex = tab) {
+            SecondaryTabRow(selectedTabIndex = tabs.currentPage) {
                 listOf("聊天", "醒目留言", "关注").forEachIndexed { index, title ->
-                    Tab(selected = tab == index, onClick = { tab = index }, text = { Text(title) })
+                    Tab(
+                        selected = tabs.currentPage == index,
+                        onClick = { scope.launch { tabs.animateScrollToPage(index) } },
+                        text = { Text(title) }
+                    )
                 }
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
-                when (tab) {
-                    0 -> ChatList(
-                        chat,
-                        if (ui.platform.hasDanmaku) "还没有弹幕" else "${ui.platform.name}暂不支持弹幕",
-                        ui.chatSize
-                    )
-                    1 -> ChatList(superChats, "暂无醒目留言", ui.chatSize)
-                    else -> LiveFollows(follows, actions.open)
+                // 左右滑动切换三栏
+                HorizontalPager(tabs, Modifier.fillMaxSize()) { page ->
+                    when (page) {
+                        0 -> ChatList(
+                            chat,
+                            if (ui.platform.hasDanmaku) "还没有弹幕" else "${ui.platform.name}暂不支持弹幕",
+                            ui.chatSize,
+                            onLongPress = { picked = it }
+                        )
+                        1 -> ChatList(superChats, "暂无醒目留言", ui.chatSize, onLongPress = { picked = it })
+                        else -> LiveFollows(follows, actions.open)
+                    }
                 }
                 HorizontalFloatingToolbar(
                     expanded = true,
@@ -382,6 +398,33 @@ fun PlayerScreen(
                 }
             }
         }
+    }
+
+    picked?.let { message ->
+        val word = rememberTextFieldState(message.text)
+        val clipboard = LocalContext.current.getSystemService(ClipboardManager::class.java)
+        AlertDialog(
+            onDismissRequest = { picked = null },
+            title = { Text(message.user) },
+            text = {
+                OutlinedTextField(state = word, label = { Text("可改短成关键词再屏蔽") }, modifier = Modifier.fillMaxWidth())
+            },
+            confirmButton = {
+                TextButton(enabled = word.text.isNotBlank(), onClick = {
+                    actions.config(ui.config.withBlocked(word.text.toString()))
+                    picked = null
+                }) { Text("屏蔽") }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = {
+                        clipboard.setPrimaryClip(ClipData.newPlainText("nlive", message.text))
+                        picked = null
+                    }) { Text("复制") }
+                    TextButton(onClick = { picked = null }) { Text("取消") }
+                }
+            }
+        )
     }
 
     if (customSleep) {

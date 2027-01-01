@@ -1,5 +1,6 @@
 package com.nlhaiuy.nlive.ui
 
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -17,7 +18,13 @@ data class ChatItem(val id: Long, val message: Danmaku)
 
 /** 聊天列表，最新的在底部。上滑时暂停自动滚动；醒目留言单独高亮。 */
 @Composable
-fun ChatList(items: List<ChatItem>, emptyText: String, textSize: Int, modifier: Modifier = Modifier) {
+fun ChatList(
+    items: List<ChatItem>,
+    emptyText: String,
+    textSize: Int,
+    modifier: Modifier = Modifier,
+    onLongPress: (Danmaku) -> Unit = {}
+) {
     val state = rememberLazyListState()
     val scope = rememberCoroutineScope()
     var paused by remember { mutableStateOf(false) }
@@ -48,7 +55,11 @@ fun ChatList(items: List<ChatItem>, emptyText: String, textSize: Int, modifier: 
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Column(Modifier.padding(10.dp)) {
+                        Column(
+                            Modifier.fillMaxWidth()
+                                .combinedClickable(onClick = {}, onLongClick = { onLongPress(item) })
+                                .padding(10.dp)
+                        ) {
                             Text("${item.user} · ￥${item.price}", style = MaterialTheme.typography.labelLarge)
                             Text(item.text, fontSize = textSize.sp)
                         }
@@ -57,7 +68,10 @@ fun ChatList(items: List<ChatItem>, emptyText: String, textSize: Int, modifier: 
                     Text(
                         if (item.user.isEmpty()) item.text else "${item.user}：${item.text}",
                         fontSize = textSize.sp,
-                        lineHeight = (textSize * 1.4f).sp
+                        lineHeight = (textSize * 1.4f).sp,
+                        // 状态提示（没有用户名）不响应长按
+                        modifier = if (item.user.isEmpty()) Modifier else Modifier.fillMaxWidth()
+                            .combinedClickable(onClick = {}, onLongClick = { onLongPress(item) })
                     )
                 }
             }
