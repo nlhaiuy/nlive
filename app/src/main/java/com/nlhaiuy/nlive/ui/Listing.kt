@@ -15,6 +15,8 @@ class Listing {
     var results by mutableStateOf(emptyList<Room>())
     var page by mutableIntStateOf(1)
     var hasMore by mutableStateOf(false)
+    var refreshing by mutableStateOf(false) // 下拉刷新中，旧内容保留
+    var failedPage = 1
     var grid by mutableStateOf(LazyGridState())
     var loader: (suspend (Int) -> List<Room>)? = null
     var paged = false

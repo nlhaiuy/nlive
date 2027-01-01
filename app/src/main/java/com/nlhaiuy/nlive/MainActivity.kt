@@ -10,6 +10,7 @@ import android.app.PictureInPictureParams
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.os.Bundle
+import androidx.compose.ui.platform.LocalFocusManager
 import com.nlhaiuy.nlive.ui.Listing
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -196,6 +197,7 @@ class MainActivity : ComponentActivity() {
         val list = listing(tab, platform)
         val followGrid = rememberLazyGridState()
         val historyGrid = rememberLazyGridState()
+        var pullingFollows by remember { mutableStateOf(false) }
         var showCategories by remember { mutableStateOf(false) }
         var meta by remember { mutableStateOf<Room?>(null) }
         var loginFor by remember { mutableStateOf<Account?>(null) }
@@ -424,8 +426,9 @@ class MainActivity : ComponentActivity() {
                 target.message = "加载中…"
                 try {
                     val items = request(number)
-                    val before = target.results.size
-                    target.results = (target.results + items).distinctBy { it.id }
+                    val kept = if (number == 1) emptyList() else target.results
+                    val before = kept.size
+                    target.results = (kept + items).distinctBy { it.id }
                     target.page = number
                     target.hasMore = target.paged && target.results.size > before
                     target.message = if (target.results.isEmpty()) "没有结果" else ""
@@ -433,8 +436,10 @@ class MainActivity : ComponentActivity() {
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
+                    target.failedPage = number
                     target.message = e.message ?: "加载失败"
                 }
+                target.refreshing = false
             }
         }
 
@@ -445,6 +450,12 @@ class MainActivity : ComponentActivity() {
             target.hasMore = false
             target.paged = source.paged
             target.loader = request
+            fetchPage(target, 1)
+        }
+
+        /** 重新取第一页，取到之前继续显示旧内容。 */
+        fun reload(target: Listing) {
+            target.refreshing = true
             fetchPage(target, 1)
         }
 
@@ -479,7 +490,7 @@ class MainActivity : ComponentActivity() {
             } else if (tab == 0) {
                 refresh++
             } else if (tab == 1) {
-                list.loader?.let { browse(list, platform, list.title, it) }
+                reload(list)
             }
         }
 
@@ -759,7 +770,9 @@ class MainActivity : ComponentActivity() {
                 if (tab != 3 && updates.status.isNotEmpty()) Text(updates.status, Modifier.padding(horizontal = 12.dp))
 
                 if (tab == 2) {
+                    val focus = LocalFocusManager.current
                     val enter = {
+                        focus.clearFocus() // 收起键盘
                         val target = platform
                         val text = keyword.trim()
                         scope.launch {
@@ -775,6 +788,7 @@ class MainActivity : ComponentActivity() {
                         Unit
                     }
                     val find = {
+                        focus.clearFocus()
                         val target = platform
                         val text = keyword.trim()
                         searches = searchStore.add(text)
@@ -866,8 +880,11 @@ class MainActivity : ComponentActivity() {
                         state = historyGrid,
                         modifier = Modifier.weight(1f)
                     ) else PullToRefreshBox(
-                        isRefreshing = false,
-                        onRefresh = { refresh++ },
+                        isRefreshing = pullingFollows,
+                        onRefresh = {
+                            pullingFollows = true
+                            refresh++
+                        },
                         modifier = Modifier.weight(1f)
                     ) {
                         FollowGrid(
@@ -877,6 +894,7 @@ class MainActivity : ComponentActivity() {
                         onOpen = { target, id -> load(target, id) },
                         onMore = { menuFor = it },
                         state = followGrid,
+                        onLoaded = { pullingFollows = false },
                         modifier = Modifier.fillMaxSize()
                     )
                     }
@@ -918,25 +936,38 @@ class MainActivity : ComponentActivity() {
                             modifier = Modifier.padding(horizontal = 16.dp)
                         )
                     }
-                    if (list.message == "加载中…") {
+                    if (list.message == "加载中…" && list.results.isEmpty()) {
                         LoadingIndicator(Modifier.align(Alignment.CenterHorizontally))
-                    } else if (list.message.isNotEmpty()) {
+                    } else if (list.message.isNotEmpty() && list.message != "加载中…") {
                         Text(list.message, Modifier.padding(12.dp))
                         if (list.message != "没有结果") TextButton(
-                            onClick = { fetchPage(list, if (list.results.isEmpty()) 1 else list.page + 1) },
+                            onClick = { fetchPage(list, list.failedPage) },
                             modifier = Modifier.padding(horizontal = 12.dp)
                         ) { Text("重试") }
                     }
                     PullToRefreshBox(
-                        isRefreshing = false,
-                        onRefresh = { list.loader?.let { browse(list, platform, list.title, it) } },
+                        isRefreshing = list.refreshing,
+                        onRefresh = { if (list.loader != null) reload(list) },
                         modifier = Modifier.weight(1f)
                     ) {
                     RoomGrid(
-                        cards = list.results.map { Card(it.id, it, if (it.isLive) "" else "未开播") },
+                        cards = list.results.map {
+                            val followed = "${platform.key}:${it.id}" in follows
+                            Card(it.id, it, if (followed) "已关注" else if (it.isLive) "" else "未开播")
+                        },
                         onOpen = { load(platform, it.room.id) },
                         state = list.grid,
-                        onLoadMore = if (list.hasMore && list.message != "加载中…") {
+                        loadingMore = list.message == "加载中…" && !list.refreshing,
+                        // 长按直接关注；已经关注的打开操作菜单
+                        onLongPress = {
+                            val entry = "${platform.key}:${it.room.id}"
+                            if (entry in follows) menuFor = entry else {
+                                follows = followStore.toggle(entry)
+                                val name = it.room.anchor.ifEmpty { it.room.id }
+                                Toast.makeText(this@MainActivity, "已关注 $name", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        onLoadMore = if (list.hasMore && list.message.isEmpty()) {
                             { fetchPage(list, list.page + 1) }
                         } else null,
                         modifier = Modifier.fillMaxSize()
