@@ -88,6 +88,28 @@ class UseTest {
             tap("醒目留言")
             println("USE superchatTab=${rule.onAllNodesWithText("暂无醒目留言").fetchSemanticsNodes().size}")
             tap("聊天")
+            // 竖的画面：全屏不转向
+            scenario.onActivity {
+                val field = MainActivity::class.java.getDeclaredField("videoTall\$delegate")
+                field.isAccessible = true
+                @Suppress("UNCHECKED_CAST")
+                (field.get(it) as androidx.compose.runtime.MutableState<Boolean>).value = true
+            }
+            settle(2)
+            fun present(text: String) = rule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+            fun icon(name: String) = rule.onAllNodes(androidx.compose.ui.test.hasContentDescription(name))
+            if (icon("全屏").fetchSemanticsNodes().isEmpty()) {
+                rule.onAllNodes(androidx.compose.ui.test.isRoot()).onLast().performTouchInput { down(percentOffset(0.5f, 0.15f)); up() }
+                settle(2)
+            }
+            icon("全屏").onLast().performSemanticsAction(SemanticsActions.OnClick)
+            settle(2)
+            scenario.onActivity { println("USE tallFull requested=${it.requestedOrientation} now=${it.resources.configuration.orientation}") }
+            println("USE tallFull chatHidden=${!present("醒目留言")}")
+            assertTrue(!present("醒目留言"))
+            back()
+            assertTrue(present("醒目留言"))
+            println("USE tallFull exited")
             // 全屏换台
             RuntimeEnvironment.setQualifiers("+land")
             settle(3)
