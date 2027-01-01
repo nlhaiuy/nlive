@@ -321,6 +321,7 @@ class MainActivity : ComponentActivity() {
                 }
                 if (event == Lifecycle.Event.ON_START) {
                     player.audioOnly(false)
+                    if (keep && playing.isNotEmpty()) PlaybackService.set(this@MainActivity, true)
                     // 用户自己暂停的、拔耳机停下的，回来后保持暂停
                     if (resumeLater || (player.exo.playWhenReady && !player.exo.isPlaying)) player.resume()
                     resumeLater = false
@@ -1048,6 +1049,9 @@ class MainActivity : ComponentActivity() {
                             follows = followStore.load()
                             groups = followStore.groups()
                             history = historyStore.load()
+                            settings.reload()
+                            background = prefs.getBoolean("background", false)
+                            danmakuOn = prefs.getBoolean("danmaku", true)
                             config = DanmakuConfig.load(this@MainActivity)
                             danmakuView.config = config
                         }

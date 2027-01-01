@@ -12,6 +12,11 @@ import kotlin.reflect.KProperty
 class Settings(context: Context) {
     private val prefs = context.getSharedPreferences("live", Context.MODE_PRIVATE)
 
+    private val reloads = mutableListOf<() -> Unit>()
+
+    /** 从备份恢复后重新读一遍。 */
+    fun reload() = reloads.forEach { it() }
+
     var videoFit by int("set_fit", 0) // 0 适应 1 拉伸 2 铺满
     var qualityWifi by int("set_quality_wifi", 0) // 0 记住上次 1 最高 2 中等 3 最低
     var qualityMobile by int("set_quality_mobile", 0)
@@ -28,17 +33,22 @@ class Settings(context: Context) {
     var autoUpload by boolean("set_auto_upload", false)
 
     private fun string(key: String, default: String) =
-        Stored(prefs.getString(key, default).orEmpty()) { putString(key, it) }
+        Stored({ prefs.getString(key, default).orEmpty() }) { putString(key, it) }
 
     private fun int(key: String, default: Int) =
-        Stored(prefs.getInt(key, default)) { putInt(key, it) }
+        Stored({ prefs.getInt(key, default) }) { putInt(key, it) }
 
     private fun boolean(key: String, default: Boolean) =
-        Stored(prefs.getBoolean(key, default)) { putBoolean(key, it) }
+        Stored({ prefs.getBoolean(key, default) }) { putBoolean(key, it) }
 
-    private inner class Stored<T>(initial: T, private val write: SharedPreferences.Editor.(T) -> Unit) :
+    private inner class Stored<T>(read: () -> T, private val write: SharedPreferences.Editor.(T) -> Unit) :
         ReadWriteProperty<Any?, T> {
-        private var state by mutableStateOf(initial)
+        private var state by mutableStateOf(read())
+
+        init {
+            reloads += { state = read() }
+        }
+
         override fun getValue(thisRef: Any?, property: KProperty<*>): T = state
         override fun setValue(thisRef: Any?, property: KProperty<*>, value: T) {
             state = value

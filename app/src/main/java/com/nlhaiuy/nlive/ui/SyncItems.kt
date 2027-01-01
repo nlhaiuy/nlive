@@ -11,14 +11,17 @@ import com.nlhaiuy.nlive.data.DavAccount
 import com.nlhaiuy.nlive.data.WebDav
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import androidx.activity.ComponentActivity
+import androidx.lifecycle.lifecycleScope
 
 @Composable
 fun SyncItems(onRestored: () -> Unit) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val scope = (context as ComponentActivity).lifecycleScope // 切到别的页面时任务继续
     var account by remember { mutableStateOf(WebDav.load(context)) }
     var editing by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
+    var restoring by remember { mutableStateOf(false) }
 
     fun run(done: String, action: suspend () -> Unit) {
         busy = true
@@ -44,13 +47,24 @@ fun SyncItems(onRestored: () -> Unit) {
     )
     if (account.url.isNotEmpty()) Row {
         TextButton(enabled = !busy, onClick = { run("已上传") { WebDav.upload(context) } }) { Text("上传到云端") }
-        TextButton(enabled = !busy, onClick = {
-            run("已从云端恢复") {
-                WebDav.download(context)
-                onRestored()
-            }
-        }) { Text("从云端恢复") }
+        TextButton(enabled = !busy, onClick = { restoring = true }) { Text("从云端恢复") }
     }
+
+    if (restoring) AlertDialog(
+        onDismissRequest = { restoring = false },
+        title = { Text("从云端恢复？") },
+        text = { Text("本机的关注、分组、历史和设置会被云端备份覆盖。") },
+        confirmButton = {
+            TextButton(onClick = {
+                restoring = false
+                run("已从云端恢复") {
+                    WebDav.download(context)
+                    onRestored()
+                }
+            }) { Text("恢复") }
+        },
+        dismissButton = { TextButton(onClick = { restoring = false }) { Text("取消") } }
+    )
 
     if (editing) {
         val url = rememberTextFieldState(account.url)
