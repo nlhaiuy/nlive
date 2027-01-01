@@ -119,6 +119,12 @@ def dump_log(step):
 
 open_room()
 report("playing", 35)
+picture("portrait")
+tap(r'content-desc="更多"')
+time.sleep(2)
+picture("menu")
+sh("input keyevent KEYCODE_BACK")
+time.sleep(2)
 # 断网一阵造成卡顿
 sh("svc wifi disable; svc data disable")
 time.sleep(40)

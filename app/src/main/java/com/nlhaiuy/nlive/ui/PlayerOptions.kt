@@ -40,9 +40,6 @@ fun PlayerOptions(
             Title("线路")
             Choices((0 until lineCount).toList(), { it == line }, { "线路${it + 1}" }, onLine)
         }
-        var log by remember { mutableStateOf(false) }
-        TextButton(onClick = { log = true }) { Text("卡顿了？看播放日志") }
-        if (log) LogDialog { log = false }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Title("弹幕", Modifier.weight(1f))
             // 只复位外观，屏蔽词保留
