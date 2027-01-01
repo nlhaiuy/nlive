@@ -36,6 +36,7 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer:1.12.0-rc02")
     implementation("androidx.media3:media3-exoplayer-hls:1.12.0-rc02")
     implementation("androidx.media3:media3-ui:1.12.0-rc02")
+    implementation("androidx.media3:media3-session:1.12.0-rc02")
     implementation("dev.rikka.shizuku:api:13.1.5")
     implementation("dev.rikka.shizuku:provider:13.1.5")
     implementation("com.squareup.okhttp3:okhttp:5.5.1")

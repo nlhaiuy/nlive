@@ -327,12 +327,14 @@ class MainActivity : ComponentActivity() {
             lifecycle.addObserver(observer)
             onDispose {
                 lifecycle.removeObserver(observer)
-                player.exo.release()
+                player.release()
             }
         }
 
         // 后台听声的常驻服务要在前台时启动
-        LaunchedEffect(background, watching, playing) {
+        LaunchedEffect(background, watching, playing, meta) {
+            PlaybackService.title = meta?.anchor.orEmpty()
+            PlaybackService.text = meta?.title.orEmpty()
             PlaybackService.onStop = { player.exo.pause() }
             PlaybackService.set(this@MainActivity, background && watching && playing.isNotEmpty())
         }
