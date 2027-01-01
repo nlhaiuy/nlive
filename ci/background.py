@@ -112,16 +112,30 @@ open("live.xml", "w").write(prefs)
 adb("push", "live.xml", "/data/local/tmp/live.xml")
 sh(f"run-as {PKG} mkdir -p shared_prefs")
 sh(f"run-as {PKG} cp /data/local/tmp/live.xml shared_prefs/live.xml")
+def dump_log(step):
+    print(f"===== play.log {step}")
+    for line in sh(f"run-as {PKG} cat files/play.log").splitlines():
+        print("PLOG " + line)
+
 open_room()
-report("playing")
-picture("portrait")
-tap(r'text="留言"')
-time.sleep(2)
-tap(r'text="关注"')
+report("playing", 35)
+# 断网一阵造成卡顿
+sh("svc wifi disable; svc data disable")
+time.sleep(40)
+sh("svc wifi enable; svc data enable")
+time.sleep(30)
+report("after outage")
+sh("input keyevent KEYCODE_BACK")
 time.sleep(3)
-picture("follows")
-tap(r'text="聊天"')
+dump_log("end")
+tap(r'text="设置"')
 time.sleep(2)
-print("BG settings opened:", tap(r'content-desc="设置"'))
+for _ in range(4):
+    sh("input swipe 500 1800 500 400 200")
+    time.sleep(1)
+for node in nodes():
+    if 'text="查看"' in node:
+        break
+print("BG open log:", tap(r'text="查看"'))
 time.sleep(3)
-picture("options")
+picture("log")

@@ -526,7 +526,8 @@ private fun liveFor(startedAt: Long): String? {
     }
     val minutes = (now - startedAt) / 60
     if (startedAt <= 0 || minutes < 0) return null
-    return if (minutes < 60) "开播 $minutes 分钟" else "开播 ${minutes / 60} 小时 ${minutes % 60} 分"
+    // 写短一些，主播名下面那行放得下
+    return if (minutes < 60) "已播${minutes}分" else "已播%d:%02d".format(minutes / 60, minutes % 60)
 }
 
 @Composable

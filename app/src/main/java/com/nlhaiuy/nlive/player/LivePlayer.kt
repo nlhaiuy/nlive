@@ -14,6 +14,7 @@ import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.MediaSession
+import com.nlhaiuy.nlive.log.PlayLog
 import com.nlhaiuy.nlive.platform.Stream
 
 /** 播放一组线路，当前线路出错时自动换下一条。 */
@@ -50,7 +51,18 @@ class LivePlayer(context: Context, private val onGiveUp: () -> Unit) {
     private val recovery = Recovery()
     private var readyAt = 0L // 当前这次开始正常播放的时间，0 表示还没播起来
     private val handler = Handler(exo.applicationLooper)
-    private val stalled = Runnable { if (exo.playWhenReady) recover() }
+    private val stalled = Runnable {
+        if (exo.playWhenReady) {
+            PlayLog.add("缓冲超过 ${STALL / 1000} 秒，换线或重连")
+            recover()
+        }
+    }
+
+    private val diagnostics = Diagnostics(context, exo, handler)
+
+    init {
+        http.setTransferListener(diagnostics)
+    }
 
     fun select(line: Int) {
         if (line !in lines.indices) return
@@ -95,6 +107,7 @@ class LivePlayer(context: Context, private val onGiveUp: () -> Unit) {
         val stable = readyAt != 0L && SystemClock.elapsedRealtime() - readyAt >= STABLE
         val next = recovery.next(index, lines.size, stable)
         if (next == null) {
+            PlayLog.add("所有线路都失败，重新取地址")
             exo.stop()
             onGiveUp()
         } else {
@@ -116,6 +129,7 @@ class LivePlayer(context: Context, private val onGiveUp: () -> Unit) {
         val line = lines.getOrNull(index) ?: return
         http.setDefaultRequestProperties(line.headers)
         stale = false
+        if (!held) diagnostics.open(line.url, index, lines.size)
         exo.setMediaItem(MediaItem.fromUri(line.url))
         if (!held) {
             exo.prepare()
@@ -126,12 +140,14 @@ class LivePlayer(context: Context, private val onGiveUp: () -> Unit) {
 
     fun release() {
         handler.removeCallbacks(stalled)
+        diagnostics.release()
         session.release()
         exo.release()
     }
 
     /** 离开播放页时停止并清空线路。 */
     fun stop() {
+        diagnostics.finish()
         lines = emptyList()
         held = false
         stale = false
@@ -142,6 +158,8 @@ class LivePlayer(context: Context, private val onGiveUp: () -> Unit) {
 
     /** 停止播放并断开连接。只暂停的话直播流还会继续下载。 */
     fun halt() {
+        if (lines.isNotEmpty() && !held) PlayLog.add("停止接收数据（后台停止或离开应用）")
+        diagnostics.finish()
         held = true
         stale = true
         handler.removeCallbacks(stalled)

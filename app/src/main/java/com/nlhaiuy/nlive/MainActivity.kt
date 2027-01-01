@@ -59,6 +59,7 @@ import com.nlhaiuy.nlive.ui.QrLoginPage
 import com.nlhaiuy.nlive.ui.CategorySheet
 import com.nlhaiuy.nlive.data.DanmakuConfig
 import com.nlhaiuy.nlive.data.History
+import com.nlhaiuy.nlive.log.PlayLog
 import com.nlhaiuy.nlive.data.FollowCache
 import com.nlhaiuy.nlive.data.resolveLink
 import android.content.Intent
@@ -139,6 +140,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        PlayLog.init(this)
         if (savedInstanceState == null) readShare(intent)
         val settings = Settings(this)
         setContent {
@@ -430,6 +432,7 @@ class MainActivity : ComponentActivity() {
             if (entering) autoFull = settings.autoFullscreen
             job = scope.launch {
                 message = "加载中…"
+                PlayLog.add("打开 ${target.name} 房间 $id")
                 // 主播信息单独取，取流失败或未开播时照样能显示
                 val details = async {
                     try {
@@ -465,6 +468,7 @@ class MainActivity : ComponentActivity() {
                             Toast.LENGTH_LONG
                         ).show()
                     }
+                    PlayLog.add("清晰度 " + (result.qualities.firstOrNull { it.id == result.current }?.name ?: "未知"))
                     watching = true
                     playing = id
                     player.play(result.lines)
@@ -477,6 +481,7 @@ class MainActivity : ComponentActivity() {
                     throw e
                 } catch (e: Exception) {
                     message = e.message ?: "加载失败"
+                    PlayLog.add("取直播地址失败：$message")
                     // 原来的画面还在播时（切清晰度、刷新失败），画面上没有提示位置
                     if (info != null) Toast.makeText(this@MainActivity, message, Toast.LENGTH_SHORT).show()
                 }
