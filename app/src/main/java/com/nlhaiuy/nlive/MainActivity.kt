@@ -496,6 +496,8 @@ class MainActivity : ComponentActivity() {
             refresh++
         }
 
+        player.onRefetch = { if (playerOpen && room.isNotEmpty()) load(current, room, info?.current, keepQuality = false) }
+
         // 线路全断时重新取一次地址（地址会过期）；短时间内又断就停下来让用户决定
         var refetchedAt by remember { mutableLongStateOf(0L) }
         LaunchedEffect(Unit) {

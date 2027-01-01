@@ -44,6 +44,8 @@ class LivePlayer(context: Context, private val onGiveUp: () -> Unit) {
     val lineCount: Int get() = lines.size
     val currentUrl: String? get() = lines.getOrNull(index)?.url
     var onLine: (Int) -> Unit = {}
+    var onRefetch: () -> Unit = {} // 重新取直播地址
+    private var stale = false // 暂停或停止过
 
     private val recovery = Recovery()
     private var readyAt = 0L // 当前这次开始正常播放的时间，0 表示还没播起来
@@ -60,7 +62,11 @@ class LivePlayer(context: Context, private val onGiveUp: () -> Unit) {
     init {
         exo.addListener(object : Player.Listener {
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
-                if (playWhenReady) held = false // 耳机按钮等直接让播放器继续
+                if (!playWhenReady) {
+                    stale = true
+                } else if (stale) {
+                    resume() // 耳机按钮等直接让播放器继续的，也走重新取地址
+                }
             }
 
             override fun onPlayerError(error: PlaybackException) {
@@ -109,6 +115,7 @@ class LivePlayer(context: Context, private val onGiveUp: () -> Unit) {
         readyAt = 0L
         val line = lines.getOrNull(index) ?: return
         http.setDefaultRequestProperties(line.headers)
+        stale = false
         exo.setMediaItem(MediaItem.fromUri(line.url))
         if (!held) {
             exo.prepare()
@@ -127,6 +134,7 @@ class LivePlayer(context: Context, private val onGiveUp: () -> Unit) {
     fun stop() {
         lines = emptyList()
         held = false
+        stale = false
         handler.removeCallbacks(stalled)
         exo.stop()
         exo.clearMediaItems()
@@ -135,18 +143,18 @@ class LivePlayer(context: Context, private val onGiveUp: () -> Unit) {
     /** 停止播放并断开连接。只暂停的话直播流还会继续下载。 */
     fun halt() {
         held = true
+        stale = true
         handler.removeCallbacks(stalled)
         exo.playWhenReady = false
         exo.stop()
     }
 
-    /** 接着播，追到最新画面。 */
+    /** 接着播。直播地址断开后常常只能再放出一小段，所以重新取一次。 */
     fun resume() {
         held = false
-        if (lines.isEmpty()) return
-        exo.seekToDefaultPosition()
-        exo.prepare()
-        exo.play()
+        stale = false
+        // 可能是从播放器回调里进来的，等这次回调走完再取
+        handler.post(onRefetch)
     }
 
     private companion object {

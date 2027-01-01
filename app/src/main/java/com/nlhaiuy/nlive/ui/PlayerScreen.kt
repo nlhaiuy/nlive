@@ -45,6 +45,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -239,7 +240,8 @@ fun PlayerScreen(
                             ) { Icon(Icons.Filled.Lock, contentDescription = "解锁") }
                         } else {
                             Row(
-                                Modifier.align(Alignment.TopStart).fillMaxWidth().background(Color(0x66000000)),
+                                Modifier.align(Alignment.TopStart).fillMaxWidth()
+                                    .background(Brush.verticalGradient(listOf(Color(0xA6000000), Color.Transparent))),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 IconButton(onClick = if (ui.full) actions.fullscreen else actions.back) {
@@ -284,7 +286,8 @@ fun PlayerScreen(
                                 }
                             }
                             Row(
-                                Modifier.align(Alignment.BottomStart).fillMaxWidth().background(Color(0x66000000)),
+                                Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xA6000000)))),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 IconButton(onClick = { togglePlay(); touched++ }) {
@@ -349,58 +352,56 @@ fun PlayerScreen(
 
         if (!ui.full && !ui.inPip) {
             AnchorBar(ui, follow)
-            SecondaryTabRow(selectedTabIndex = tabs.currentPage) {
-                listOf("聊天", "醒目留言", "关注").forEachIndexed { index, title ->
-                    Tab(
-                        selected = tabs.currentPage == index,
-                        onClick = { scope.launch { tabs.animateScrollToPage(index) } },
-                        text = { Text(title) }
-                    )
-                }
-            }
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                // 左右滑动切换三栏
-                HorizontalPager(tabs, Modifier.fillMaxSize()) { page ->
-                    when (page) {
-                        0 -> ChatList(
-                            chat,
-                            if (ui.platform.hasDanmaku) "还没有弹幕" else "${ui.platform.name}暂不支持弹幕",
-                            ui.chatSize,
-                            onLongPress = { picked = it }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SecondaryTabRow(selectedTabIndex = tabs.currentPage, modifier = Modifier.weight(1f), divider = {}) {
+                    listOf("聊天", "留言", "关注").forEachIndexed { index, title ->
+                        Tab(
+                            selected = tabs.currentPage == index,
+                            onClick = { scope.launch { tabs.animateScrollToPage(index) } },
+                            text = { Text(title, maxLines = 1) }
                         )
-                        1 -> ChatList(superChats, "暂无醒目留言", ui.chatSize, onLongPress = { picked = it })
-                        else -> LiveFollows(follows, actions.open)
                     }
                 }
-                HorizontalFloatingToolbar(
-                    expanded = true,
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp)
-                ) {
-                    if (ui.platform.hasDanmaku) FilledIconToggleButton(
-                        checked = ui.danmakuOn,
-                        onCheckedChange = { actions.danmaku() }
-                    ) { Text("弹") }
-                    IconButton(onClick = { panel = true }) { Icon(Icons.Filled.Settings, "设置") }
-                    var sleepOpen by remember { mutableStateOf(false) }
-                    Box {
-                        IconButton(onClick = { sleepOpen = true }) {
-                            BadgedBox(badge = { if (ui.sleepMinutes > 0) Badge { Text("${ui.sleepLeft}") } }) {
-                                Icon(painterResource(R.drawable.ic_timer), "定时关闭")
-                            }
-                        }
-                        DropdownMenu(expanded = sleepOpen, onDismissRequest = { sleepOpen = false }) {
-                            sleepChoices.forEach {
-                                DropdownMenuItem(
-                                    text = { Text((if (it == ui.sleepMinutes) "✓ " else "") + sleepLabel(it)) },
-                                    onClick = {
-                                        sleepOpen = false
-                                        sleep(it)
-                                    }
-                                )
-                            }
+                val small = Modifier.size(40.dp)
+                if (ui.platform.hasDanmaku) FilledIconToggleButton(
+                    checked = ui.danmakuOn,
+                    onCheckedChange = { actions.danmaku() },
+                    modifier = Modifier.size(36.dp)
+                ) { Text("弹") }
+                var sleepOpen by remember { mutableStateOf(false) }
+                Box {
+                    IconButton(onClick = { sleepOpen = true }, modifier = small) {
+                        BadgedBox(badge = { if (ui.sleepMinutes > 0) Badge { Text("${ui.sleepLeft}") } }) {
+                            Icon(painterResource(R.drawable.ic_timer), "定时关闭")
                         }
                     }
-                    IconButton(onClick = actions.pip) { Icon(painterResource(R.drawable.ic_pip), "小窗") }
+                    DropdownMenu(expanded = sleepOpen, onDismissRequest = { sleepOpen = false }) {
+                        sleepChoices.forEach {
+                            DropdownMenuItem(
+                                text = { Text((if (it == ui.sleepMinutes) "✓ " else "") + sleepLabel(it)) },
+                                onClick = {
+                                    sleepOpen = false
+                                    sleep(it)
+                                }
+                            )
+                        }
+                    }
+                }
+                IconButton(onClick = actions.pip, modifier = small) { Icon(painterResource(R.drawable.ic_pip), "小窗") }
+                IconButton(onClick = { panel = true }, modifier = small) { Icon(Icons.Filled.Settings, "设置") }
+            }
+            HorizontalDivider()
+            // 左右滑动切换三栏
+            HorizontalPager(tabs, Modifier.weight(1f).fillMaxWidth()) { page ->
+                when (page) {
+                    0 -> ChatList(
+                        chat,
+                        if (ui.platform.hasDanmaku) "还没有弹幕" else "${ui.platform.name}暂不支持弹幕",
+                        ui.chatSize,
+                        onLongPress = { picked = it }
+                    )
+                    1 -> ChatList(superChats, "暂无醒目留言", ui.chatSize, onLongPress = { picked = it })
+                    else -> LiveFollows(follows, actions.open)
                 }
             }
         }
@@ -548,7 +549,7 @@ private fun LiveFollows(follows: List<String>, onOpen: (LivePlatform, String) ->
             Modifier.align(Alignment.Center),
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 88.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 8.dp)) {
             items(live, key = { it }) { entry ->
                 val (platform, id) = parseEntry(entry) ?: return@items
                 val room = rooms.getValue(entry)
