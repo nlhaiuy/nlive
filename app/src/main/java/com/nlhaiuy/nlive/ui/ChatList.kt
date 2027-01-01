@@ -9,6 +9,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nlhaiuy.nlive.platform.Danmaku
@@ -46,7 +49,7 @@ fun ChatList(
             Modifier.fillMaxSize(),
             state = state,
             reverseLayout = true,
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 88.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             items(items.asReversed(), key = { it.id }) { (_, item) ->
@@ -65,8 +68,13 @@ fun ChatList(
                         }
                     }
                 } else {
+                    val name = MaterialTheme.colorScheme.primary
                     Text(
-                        if (item.user.isEmpty()) item.text else "${item.user}：${item.text}",
+                        // 名字和内容分开颜色，快速滚动时好找
+                        buildAnnotatedString {
+                            if (item.user.isNotEmpty()) withStyle(SpanStyle(color = name)) { append("${item.user}：") }
+                            append(item.text)
+                        },
                         fontSize = textSize.sp,
                         lineHeight = (textSize * 1.4f).sp,
                         // 状态提示（没有用户名）不响应长按
@@ -81,7 +89,7 @@ fun ChatList(
                 paused = false
                 scope.launch { state.scrollToItem(0) }
             },
-            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 88.dp)
+            modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp)
         ) { Text("↓ 有新消息") }
     }
 }

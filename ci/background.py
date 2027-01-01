@@ -77,6 +77,32 @@ def stop_from_notification():
             print("BG ui:", text.group(1))
     return False
 
+import base64, io
+from PIL import Image
+
+def picture(step):
+    raw = subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True).stdout
+    image = Image.open(io.BytesIO(raw)).convert("RGB")
+    image.thumbnail((420, 420))
+    out = io.BytesIO()
+    image.save(out, "JPEG", quality=70)
+    print(f"IMG:{NAME}-{step}:" + base64.b64encode(out.getvalue()).decode(), flush=True)
+
+def press_play():
+    # 控制栏会自动收起，先点一下画面
+    if not tap(r'content-desc="播放"'):
+        size = re.search(r"(\d+)x(\d+)", sh("wm size"))
+        w = int(size.group(1))
+        sh(f"input tap {w // 2} {w // 4}")
+        time.sleep(1)
+        return tap(r'content-desc="播放"')
+    return True
+
+def open_room():
+    sh(f"am force-stop {PKG}")
+    sh(f"am start -n {PKG}/.MainActivity -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT '{LINK}'")
+    time.sleep(25)
+
 sh(f"am force-stop {PKG}")
 adb("uninstall", PKG)
 print(adb("install", "-g", APK).strip())
@@ -86,36 +112,35 @@ open("live.xml", "w").write(prefs)
 adb("push", "live.xml", "/data/local/tmp/live.xml")
 sh(f"run-as {PKG} mkdir -p shared_prefs")
 sh(f"run-as {PKG} cp /data/local/tmp/live.xml shared_prefs/live.xml")
-adb("logcat", "-c")
-home()
-report("idle", 10)
-sh(f"am start -n {PKG}/.MainActivity -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT '{LINK}'")
-time.sleep(20)
+open_room()
 report("playing")
-dump = sh("dumpsys media_session")
-for line in dump[max(dump.find("package=" + PKG), 0):].splitlines()[:14]:
-    print("BG session:", line.strip()[:250])
-def shot(step):
-    with open(f"shot-{NAME}-{step}.png", "wb") as f:
-        f.write(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True).stdout)
-shot("playing")
-for round in (1, 2, 3):
-    home()
-    report(f"home{round}", 12)
-    report(f"home{round} later", 20)
-    back_to_app()
-    report(f"back{round}")
-    shot(f"back{round}")
-home()
+picture("portrait")
+sh("input keyevent KEYCODE_HOME")
 time.sleep(5)
 print("BG tapped stop:", stop_from_notification())
-time.sleep(3)
 sh("cmd statusbar collapse")
-time.sleep(5)
-report("stopped")
-report("stopped later", 20)
+time.sleep(60)
 back_to_app()
-report("back after stop")
-for line in adb("logcat", "-d").splitlines():
-    if re.search(r"ExoPlayer|Playback error|FATAL|AndroidRuntime|MediaCodec.*(rror|xception)|AudioTrack.*rror|ANR in", line):
-        print("BG log:", line[:220])
+report("back after stop", 5)
+print("BG pressed play:", press_play())
+for n in (1, 2, 3, 4):
+    report(f"after play {n * 20}s", 20)
+picture("resumed")
+# 耳机或系统控件上的暂停
+sh("input keyevent KEYCODE_HOME")
+time.sleep(3)
+sh("input keyevent KEYCODE_MEDIA_PAUSE")
+time.sleep(60)
+report("media paused", 5)
+sh("input keyevent KEYCODE_MEDIA_PLAY")
+for n in (1, 2, 3):
+    report(f"media play {n * 20}s", 20)
+back_to_app()
+time.sleep(3)
+sh("settings put system accelerometer_rotation 0; settings put system user_rotation 1")
+time.sleep(6)
+size = re.search(r"(\d+)x(\d+)", sh("wm size"))
+sh(f"input tap {int(size.group(2)) // 2} {int(size.group(1)) // 2}")
+time.sleep(1)
+picture("full")
+sh("settings put system user_rotation 0")
