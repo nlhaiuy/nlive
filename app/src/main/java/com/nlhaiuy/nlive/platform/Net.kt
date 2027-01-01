@@ -37,7 +37,14 @@ internal fun fetch(url: String, headers: Map<String, String> = emptyMap(), form:
         map.forEach { (k, v) -> body.add(k, v) }
         request.post(body.build())
     }
-    http.newCall(request.build()).execute().use {
+    val call = request.build()
+    var response = http.newCall(call).execute()
+    // 网关临时出错时重试一次
+    if (form == null && response.code in 502..504) {
+        response.close()
+        response = http.newCall(call).execute()
+    }
+    response.use {
         check(it.isSuccessful) { "请求失败 ${it.code}" }
         return it.body.string()
     }
