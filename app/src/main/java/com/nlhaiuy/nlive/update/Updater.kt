@@ -86,22 +86,41 @@ object Updater {
         throw other ?: failure ?: IllegalStateException("检查失败")
     }
 
-    suspend fun download(context: Context, release: Release): File = withContext(Dispatchers.IO) {
-        val file = File(context.cacheDir, "update.apk")
-        val fetch = {
-            val conn = connect(release.url)
-            try {
-                check(conn.responseCode == 200) { "请求失败 ${conn.responseCode}" }
-                conn.inputStream.use { input -> file.outputStream().use { input.copyTo(it) } }
-                val name = context.packageManager.getPackageArchiveInfo(file.path, 0)?.packageName
-                check(name == context.packageName) { "安装包不完整" }
-                file
-            } finally {
-                conn.disconnect()
+    suspend fun download(context: Context, release: Release, onProgress: (Int) -> Unit = {}): File =
+        withContext(Dispatchers.IO) {
+            val file = File(context.cacheDir, "update.apk")
+            val fetch = {
+                val conn = connect(release.url)
+                try {
+                    check(conn.responseCode == 200) { "请求失败 ${conn.responseCode}" }
+                    val total = conn.contentLengthLong
+                    conn.inputStream.use { input ->
+                        file.outputStream().use { output ->
+                            val buffer = ByteArray(64 * 1024)
+                            var done = 0L
+                            var shown = -1
+                            while (true) {
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                output.write(buffer, 0, count)
+                                done += count
+                                val percent = if (total > 0) (done * 100 / total).toInt() else -1
+                                if (percent != shown) {
+                                    shown = percent
+                                    onProgress(percent)
+                                }
+                            }
+                        }
+                    }
+                    val name = context.packageManager.getPackageArchiveInfo(file.path, 0)?.packageName
+                    check(name == context.packageName) { "安装包不完整" }
+                    file
+                } finally {
+                    conn.disconnect()
+                }
             }
+            retrying(fetch, fetch, fetch)
         }
-        retrying(fetch, fetch, fetch)
-    }
 
     private fun connect(url: String): HttpURLConnection {
         val conn = URL(url).openConnection() as HttpURLConnection

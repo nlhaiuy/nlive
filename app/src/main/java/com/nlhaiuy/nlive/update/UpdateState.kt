@@ -77,7 +77,9 @@ class UpdateState(private val context: Context, private val watching: () -> Bool
                 return
             }
             status = "正在下载新版本…"
-            val apk = Updater.download(context, target)
+            val apk = Updater.download(context, target) { percent ->
+                if (percent >= 0) status = "正在下载新版本… $percent%"
+            }
             if (!manual && watching()) {
                 status = ""
                 return

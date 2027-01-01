@@ -277,6 +277,7 @@ class MainActivity : ComponentActivity() {
         val updates = remember { UpdateState(this) { watching } }
 
         DisposableEffect(Unit) {
+            var resumeLater = false // 切到后台时正在播放，回来接着播
             val observer = LifecycleEventObserver { _, event ->
                 val keep = prefs.getBoolean("background", false) && watching
                 if (event == Lifecycle.Event.ON_STOP) {
@@ -289,11 +290,16 @@ class MainActivity : ComponentActivity() {
                             Toast.makeText(this@MainActivity, "自动上传失败：${e.message}", Toast.LENGTH_SHORT).show()
                         }
                     }
-                    if (keep) player.audioOnly(true) else player.exo.pause()
+                    if (keep) player.audioOnly(true) else {
+                        resumeLater = player.exo.playWhenReady
+                        player.exo.pause()
+                    }
                 }
                 if (event == Lifecycle.Event.ON_START) {
                     player.audioOnly(false)
-                    if (!player.exo.isPlaying) player.resume()
+                    // 用户自己暂停的、拔耳机停下的，回来后保持暂停
+                    if (resumeLater || (player.exo.playWhenReady && !player.exo.isPlaying)) player.resume()
+                    resumeLater = false
                     refresh++ // 回到前台时刷新开播状态
                     // 注册监听时也会收到一次，所以冷启动同样走这里
                     if (settings.autoUpdate) lifecycleScope.launch { updates.checkOnLaunch() }
