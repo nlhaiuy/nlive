@@ -314,16 +314,18 @@ class MainActivity : ComponentActivity() {
                             Toast.makeText(this@MainActivity, "自动上传失败：${e.message}", Toast.LENGTH_SHORT).show()
                         }
                     }
-                    if (keep) player.audioOnly(true) else {
-                        resumeLater = player.exo.playWhenReady
-                        player.exo.pause()
+                    // 后台听声且正在播时什么都不用动：画面没了解码器自己会停，切换轨道反而会卡
+                    if (!keep || !player.exo.playWhenReady) {
+                        resumeLater = player.exo.playWhenReady || job?.isActive == true
+                        player.halt()
                     }
                 }
                 if (event == Lifecycle.Event.ON_START) {
-                    player.audioOnly(false)
                     if (keep && playing.isNotEmpty()) PlaybackService.set(this@MainActivity, true)
                     // 用户自己暂停的、拔耳机停下的，回来后保持暂停
-                    if (resumeLater || (player.exo.playWhenReady && !player.exo.isPlaying)) player.resume()
+                    // 还在正常播的不去动它，重连会卡一下
+                    val broken = player.exo.playbackState == Player.STATE_IDLE || player.exo.playbackState == Player.STATE_ENDED
+                    if (resumeLater || (player.exo.playWhenReady && broken)) player.resume()
                     resumeLater = false
                     refresh++ // 回到前台时刷新开播状态
                     // 注册监听时也会收到一次，所以冷启动同样走这里
@@ -341,7 +343,10 @@ class MainActivity : ComponentActivity() {
         LaunchedEffect(background, watching, playing, meta) {
             PlaybackService.title = meta?.anchor.orEmpty()
             PlaybackService.text = meta?.title.orEmpty()
-            PlaybackService.onStop = { player.exo.pause() }
+            PlaybackService.onStop = {
+                job?.cancel()
+                player.halt()
+            }
             PlaybackService.set(this@MainActivity, background && watching && playing.isNotEmpty())
         }
 
@@ -492,16 +497,18 @@ class MainActivity : ComponentActivity() {
 
         // 线路全断时重新取一次地址（地址会过期）；短时间内又断就停下来让用户决定
         var refetchedAt by remember { mutableLongStateOf(0L) }
-        LaunchedEffect(dropped) {
-            if (dropped == 0 || !playerOpen || playing.isEmpty()) return@LaunchedEffect
-            val quality = info?.current
-            info = null
-            val now = SystemClock.elapsedRealtime()
-            if (now - refetchedAt > 60_000L) {
-                refetchedAt = now
-                load(current, room, quality, keepQuality = false)
-            } else {
-                message = "所有线路都失败了，请重试"
+        LaunchedEffect(Unit) {
+            snapshotFlow { dropped }.collect {
+                if (it == 0 || !playerOpen || playing.isEmpty()) return@collect
+                val quality = info?.current
+                info = null
+                val now = SystemClock.elapsedRealtime()
+                if (now - refetchedAt > 60_000L) {
+                    refetchedAt = now
+                    load(current, room, quality, keepQuality = false)
+                } else {
+                    message = "所有线路都失败了，请重试"
+                }
             }
         }
 

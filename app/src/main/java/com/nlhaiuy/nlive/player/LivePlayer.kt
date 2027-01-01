@@ -39,6 +39,7 @@ class LivePlayer(context: Context, private val onGiveUp: () -> Unit) {
 
     private var lines = emptyList<Stream>()
     private var index = 0
+    private var held = false // 已停止接收数据，取到新地址也先不连
 
     val lineCount: Int get() = lines.size
     val currentUrl: String? get() = lines.getOrNull(index)?.url
@@ -58,6 +59,10 @@ class LivePlayer(context: Context, private val onGiveUp: () -> Unit) {
 
     init {
         exo.addListener(object : Player.Listener {
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (playWhenReady) held = false // 耳机按钮等直接让播放器继续
+            }
+
             override fun onPlayerError(error: PlaybackException) {
                 handler.removeCallbacks(stalled)
                 if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
@@ -105,8 +110,10 @@ class LivePlayer(context: Context, private val onGiveUp: () -> Unit) {
         val line = lines.getOrNull(index) ?: return
         http.setDefaultRequestProperties(line.headers)
         exo.setMediaItem(MediaItem.fromUri(line.url))
-        exo.prepare()
-        exo.playWhenReady = playWhenReady
+        if (!held) {
+            exo.prepare()
+            exo.playWhenReady = playWhenReady
+        }
         onLine(index)
     }
 
@@ -119,20 +126,23 @@ class LivePlayer(context: Context, private val onGiveUp: () -> Unit) {
     /** 离开播放页时停止并清空线路。 */
     fun stop() {
         lines = emptyList()
+        held = false
         handler.removeCallbacks(stalled)
         exo.stop()
         exo.clearMediaItems()
     }
 
-    /** 后台听声时不解码画面，节省流量和电量。 */
-    fun audioOnly(enabled: Boolean) {
-        exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
-            .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, enabled)
-            .build()
+    /** 停止播放并断开连接。只暂停的话直播流还会继续下载。 */
+    fun halt() {
+        held = true
+        handler.removeCallbacks(stalled)
+        exo.playWhenReady = false
+        exo.stop()
     }
 
-    /** 回到前台时追到最新画面。 */
+    /** 接着播，追到最新画面。 */
     fun resume() {
+        held = false
         if (lines.isEmpty()) return
         exo.seekToDefaultPosition()
         exo.prepare()
