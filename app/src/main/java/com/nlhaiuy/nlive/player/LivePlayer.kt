@@ -4,6 +4,8 @@ import android.content.Context
 import android.os.Handler
 import android.os.SystemClock
 import androidx.annotation.OptIn
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -19,8 +21,17 @@ class LivePlayer(context: Context, private val onGiveUp: () -> Unit) {
     private val http = DefaultHttpDataSource.Factory()
     val exo = ExoPlayer.Builder(context)
         .setMediaSourceFactory(DefaultMediaSourceFactory(context).setDataSourceFactory(http))
+        // 来电和其他应用出声时让出音频；拔掉耳机时暂停，避免突然外放
+        .setAudioAttributes(
+            AudioAttributes.Builder()
+                .setUsage(C.USAGE_MEDIA)
+                .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+                .build(),
+            true
+        )
+        .setHandleAudioBecomingNoisy(true)
         .build()
-        .apply { setWakeMode(androidx.media3.common.C.WAKE_MODE_NETWORK) }
+        .apply { setWakeMode(C.WAKE_MODE_NETWORK) }
 
     private var lines = emptyList<Stream>()
     private var index = 0
@@ -106,7 +117,7 @@ class LivePlayer(context: Context, private val onGiveUp: () -> Unit) {
     /** 后台听声时不解码画面，节省流量和电量。 */
     fun audioOnly(enabled: Boolean) {
         exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
-            .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_VIDEO, enabled)
+            .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, enabled)
             .build()
     }
 
