@@ -94,24 +94,28 @@ fun RoomGrid(
                         )
                     }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Avatar(card.room, 32.dp, Modifier.padding(start = 8.dp))
-                    Column(Modifier.weight(1f).padding(start = 8.dp, top = 10.dp, bottom = 10.dp)) {
-                        Text(
-                            card.room.title.ifEmpty { card.room.anchor },
-                            style = MaterialTheme.typography.titleSmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            card.room.anchor.ifEmpty { card.room.id },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    if (onMore != null) IconButton(onClick = { onMore(card) }, modifier = Modifier.size(36.dp)) {
+                // 标题单独占一行，头像和主播名放下面，窄卡片上标题才显示得全
+                Text(
+                    card.room.title.ifEmpty { card.room.anchor },
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = 10.dp, end = 10.dp, top = 8.dp)
+                )
+                Row(
+                    Modifier.height(36.dp).padding(bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Avatar(card.room, 24.dp, Modifier.padding(start = 10.dp))
+                    Text(
+                        card.room.anchor.ifEmpty { card.room.id },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f).padding(horizontal = 8.dp)
+                    )
+                    if (onMore != null) IconButton(onClick = { onMore(card) }, modifier = Modifier.size(32.dp)) {
                         Icon(moreIcon, contentDescription = "操作", Modifier.size(18.dp))
                     }
                 }
