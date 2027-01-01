@@ -448,6 +448,16 @@ class MainActivity : ComponentActivity() {
                         if (wanted.id != result.current) result = target.play(id, wanted.id)
                     }
                     info = result
+                    // 平台可能不给所选的清晰度（比如 B站未登录），不说明的话像是点了没反应
+                    if (quality != null && result.current != quality) {
+                        val actual = result.qualities.firstOrNull { it.id == result.current }?.name
+                        val hint = if (cookies[target.key].isNullOrEmpty()) "，登录账号后可能可以看" else ""
+                        Toast.makeText(
+                            this@MainActivity,
+                            "平台没有给这个清晰度$hint" + (actual?.let { "（当前$it）" } ?: ""),
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
                     watching = true
                     playing = id
                     player.play(result.lines)

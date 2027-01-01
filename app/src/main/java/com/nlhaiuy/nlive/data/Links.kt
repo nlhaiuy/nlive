@@ -11,7 +11,7 @@ import org.json.JSONObject
 
 private val patterns = listOf(
     "bili" to Regex("live\\.bilibili\\.com/(?:h5/|blanc/)?(\\d+)"),
-    "douyu" to Regex("douyu\\.com/(\\d+)"),
+    "douyu" to Regex("douyu\\.com/(?:topic/[^?\\s]*\\?(?:[^\\s#]*&)?rid=)?(\\d+)"),
     "huya" to Regex("huya\\.com/([A-Za-z0-9_]+)"),
     "douyin" to Regex("live\\.douyin\\.com/([A-Za-z0-9_.]+)")
 )

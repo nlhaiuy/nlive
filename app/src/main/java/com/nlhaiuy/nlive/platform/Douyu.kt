@@ -39,6 +39,13 @@ object Douyu : LivePlatform {
         else -> "https://apic.douyucdn.cn/upload/${value}_middle.jpg"
     }
 
+    /** 房间不存在时接口返回的是网页，不是数据。 */
+    private fun betard(roomId: String): JSONObject {
+        val body = fetch("$WEB/betard/$roomId", headers)
+        check(body.trimStart().startsWith("{")) { "房间不存在" }
+        return JSONObject(body).getJSONObject("room")
+    }
+
     private fun listed(item: JSONObject) = Room(
         item.getString("rid"), item.getString("nn"), item.getString("rn"), true, item.optString("rs16"),
         avatar = avatar(item.optString("av")), viewers = popularity(item.optString("ol"))
@@ -51,8 +58,10 @@ object Douyu : LivePlatform {
     }
 
     override suspend fun search(keyword: String, page: Int): List<Room> = withContext(Dispatchers.IO) {
-        json("$WEB/japi/search/api/searchShow?kw=${encode(keyword)}&page=$page&pageSize=20")
+        fun query() = json("$WEB/japi/search/api/searchShow?kw=${encode(keyword)}&page=$page&pageSize=20")
             .getJSONObject("data").optJSONArray("relateShow").objects()
+        // 第一页偶尔会返回空，再要一次
+        query().ifEmpty { if (page == 1) query() else emptyList() }
             .map {
                 Room(
                     it.getString("rid"), it.getString("nickName"), it.getString("roomName"), it.optInt("isLive", 1) == 1,
@@ -77,7 +86,7 @@ object Douyu : LivePlatform {
     }
 
     override suspend fun room(roomId: String): Room = withContext(Dispatchers.IO) {
-        val room = json("$WEB/betard/$roomId").getJSONObject("room")
+        val room = betard(roomId)
         val live = room.optInt("show_status") == 1 && room.optInt("videoLoop") != 1
         Room(
             roomId, room.getString("owner_name"), room.getString("room_name"), live, room.optString("room_pic"),
@@ -87,7 +96,7 @@ object Douyu : LivePlatform {
         )
     }
 
-    private fun realId(roomId: String) = json("$WEB/betard/$roomId").getJSONObject("room").getString("room_id")
+    private fun realId(roomId: String) = betard(roomId).getString("room_id")
 
     override suspend fun play(roomId: String, quality: Int?): PlayInfo = withContext(Dispatchers.IO) {
         check(room(roomId).isLive) { "主播未开播" }
