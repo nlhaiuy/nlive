@@ -59,6 +59,7 @@ import com.nlhaiuy.nlive.ui.QrLoginPage
 import com.nlhaiuy.nlive.ui.CategorySheet
 import com.nlhaiuy.nlive.data.DanmakuConfig
 import com.nlhaiuy.nlive.data.History
+import com.nlhaiuy.nlive.data.FollowCache
 import com.nlhaiuy.nlive.data.resolveLink
 import android.content.Intent
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -101,6 +102,7 @@ import com.nlhaiuy.nlive.data.Follows
 import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import com.nlhaiuy.nlive.platform.LivePlatform
 import com.nlhaiuy.nlive.platform.Room
@@ -391,6 +393,15 @@ class MainActivity : ComponentActivity() {
             else bars.show(WindowInsetsCompat.Type.systemBars())
         }
 
+        /** 进房间前手上已有的主播信息（列表、关注缓存、历史），接口返回前和未开播时靠它显示。 */
+        fun known(target: LivePlatform, id: String): Room? {
+            val entry = "${target.key}:$id"
+            return listings.filterKeys { it.endsWith(":${target.key}") }.values
+                .firstNotNullOfOrNull { list -> list.results.firstOrNull { it.id == id } }
+                ?: FollowCache(this).load()[entry]
+                ?: history.firstOrNull { it.first == entry }?.second
+        }
+
         fun load(target: LivePlatform, id: String, quality: Int? = null, keepQuality: Boolean = true) {
             job?.cancel()
             val entering = target != current || id != playing
@@ -400,7 +411,7 @@ class MainActivity : ComponentActivity() {
                 playing = ""
                 info = null
                 watching = false
-                meta = null
+                meta = known(target, id)
                 videoTall = false
             }
             current = target
@@ -409,6 +420,16 @@ class MainActivity : ComponentActivity() {
             if (entering) autoFull = settings.autoFullscreen
             job = scope.launch {
                 message = "加载中…"
+                // 主播信息单独取，取流失败或未开播时照样能显示
+                val details = async {
+                    try {
+                        target.room(id).also { if (current == target && room == id) meta = it }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        null
+                    }
+                }
                 try {
                     val saved = prefs.getInt("quality_${target.key}", -1).takeIf { it >= 0 }
                     val metered = getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered
@@ -427,12 +448,7 @@ class MainActivity : ComponentActivity() {
                     watching = true
                     playing = id
                     player.play(result.lines)
-                    scope.launch {
-                        runCatching { target.room(id) }.onSuccess {
-                            history = historyStore.add("${target.key}:$id", it)
-                            if (current == target && room == id) meta = it
-                        }
-                    }
+                    launch { details.await()?.let { history = historyStore.add("${target.key}:$id", it) } }
                     val edit = prefs.edit().putString("platform", target.key)
                     if (quality != null && keepQuality) edit.putInt("quality_${target.key}", quality)
                     edit.apply()
@@ -441,6 +457,8 @@ class MainActivity : ComponentActivity() {
                     throw e
                 } catch (e: Exception) {
                     message = e.message ?: "加载失败"
+                    // 原来的画面还在播时（切清晰度、刷新失败），画面上没有提示位置
+                    if (info != null) Toast.makeText(this@MainActivity, message, Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -517,7 +535,18 @@ class MainActivity : ComponentActivity() {
 
         fun recommend(source: LivePlatform) = browse(listing(1, source), source, "推荐") { source.recommend(it) }
 
+        fun search(target: LivePlatform, text: String) {
+            val results = listing(2, target)
+            results.query = text
+            browse(results, target, "搜索结果") { target.search(text, it) }
+        }
+
         fun select(newTab: Int, newPlatform: LivePlatform) {
+            // 搜索页换平台时，用同一个关键词接着搜，不用再按一次
+            val text = keywordState.text.toString().trim()
+            if (tab == 2 && newTab == 2 && newPlatform != platform && newPlatform.canSearch && text.isNotEmpty() &&
+                listing(2, platform).query == text && listing(2, newPlatform).query != text
+            ) search(newPlatform, text)
             tab = newTab
             platform = newPlatform
             prefs.edit().putString("platform", newPlatform.key).apply()
@@ -851,7 +880,7 @@ class MainActivity : ComponentActivity() {
                         val target = platform
                         val text = keyword.trim()
                         searches = searchStore.add(text)
-                        browse(listing(2, target), target, "搜索结果") { target.search(text, it) }
+                        search(target, text)
                     }
                     OutlinedTextField(
                         state = keywordState,
