@@ -344,6 +344,7 @@ class MainActivity : ComponentActivity() {
             PlaybackService.title = meta?.anchor.orEmpty()
             PlaybackService.text = meta?.title.orEmpty()
             PlaybackService.onStop = {
+                if (job?.isActive == true && info == null) message = "已停止"
                 job?.cancel()
                 player.halt()
             }
