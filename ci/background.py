@@ -148,3 +148,7 @@ for node in nodes():
 print("BG open log:", tap(r'text="查看"'))
 time.sleep(3)
 picture("log")
+
+for line in adb("logcat", "-b", "all", "-d").splitlines():
+    if re.search(r"wm_(relaunch|destroy|on_create|create)\w*.*nlive|FATAL EXCEPTION|ANR in com\.nlhaiuy|Force finishing.*nlive", line):
+        print("BG ev:", line[:220])
