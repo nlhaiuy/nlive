@@ -95,6 +95,9 @@ class UiShotTest {
                     shot(scenario, name)
                 }.onFailure { println("UIFAIL $name $it"); it.printStackTrace() }
             }
+            step("follow") {}
+            step("recommend") { tap("推荐", last = true) }
+            step("followAgain") { tap("关注", last = true) }
             step("history") {
                 tap("历史")
             }

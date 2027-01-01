@@ -32,14 +32,17 @@ object Huya : LivePlatform {
         )
             .optJSONObject("data") ?: error("房间不存在")
 
+    /** 部分接口给的图片地址是 http，系统默认不允许明文请求。 */
+    private fun secure(url: String) = url.replaceFirst("http://", "https://")
+
     private fun list(query: String): List<Room> =
         JSONObject(fetch("https://www.huya.com/cache.php?m=LiveList&do=getLiveListByPage&tagAll=0$query"))
             .getJSONObject("data").optJSONArray("datas").objects()
             .map {
                 val title = it.optString("introduction").ifEmpty { it.optString("roomName") }
                 Room(
-                    it.getString("profileRoom"), it.getString("nick"), title, true, it.optString("screenshot"),
-                    avatar = it.optString("avatar180"), viewers = popularity(it.optString("totalCount"))
+                    it.getString("profileRoom"), it.getString("nick"), title, true, secure(it.optString("screenshot")),
+                    avatar = secure(it.optString("avatar180")), viewers = popularity(it.optString("totalCount"))
                 )
             }
 
@@ -71,7 +74,7 @@ object Huya : LivePlatform {
             )
         ).getJSONObject("response").getJSONObject("1").optJSONArray("docs").objects()
             .map {
-                val avatar = it.optString("game_avatarUrl180")
+                val avatar = secure(it.optString("game_avatarUrl180"))
                 // 搜索结果没有直播截图，封面用头像顶上
                 Room(
                     it.getString("room_id"), it.getString("game_nick"), it.optString("live_intro"),
@@ -87,9 +90,9 @@ object Huya : LivePlatform {
             data.optJSONObject("profileInfo")?.optString("nick").orEmpty(),
             data.optJSONObject("liveData")?.optString("introduction").orEmpty(),
             data.optString("liveStatus") == "ON",
-            data.optJSONObject("liveData")?.optString("screenshot").orEmpty(),
+            secure(data.optJSONObject("liveData")?.optString("screenshot").orEmpty()),
             data.optJSONObject("liveData")?.optLong("startTime") ?: 0,
-            data.optJSONObject("profileInfo")?.optString("avatar180").orEmpty(),
+            secure(data.optJSONObject("profileInfo")?.optString("avatar180").orEmpty()),
             if (data.optString("liveStatus") == "ON") {
                 popularity(data.optJSONObject("liveData")?.optString("userCount").orEmpty())
             } else ""
