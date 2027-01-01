@@ -499,12 +499,16 @@ private fun AnchorBar(ui: PlayerUi, actions: PlayerActions) {
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+            // 标题单独一行，和人气、时长挤在一起会被截掉
+            ui.meta?.title?.ifEmpty { null }?.let {
+                Text(it, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
             Text(
                 listOfNotNull(
+                    ui.platform.name,
                     ui.meta?.viewers?.ifEmpty { null }?.let { "人气 $it" },
-                    liveFor(ui.meta?.startedAt ?: 0), ui.meta?.title?.ifEmpty { null }, ui.platform.name
-                )
-                    .joinToString(" · "),
+                    liveFor(ui.meta?.startedAt ?: 0)
+                ).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
@@ -518,11 +522,12 @@ private fun AnchorBar(ui: PlayerUi, actions: PlayerActions) {
 /** 正在直播的关注主播，点一下直接换台。 */
 @Composable
 private fun LiveFollows(follows: List<String>, onOpen: (LivePlatform, String) -> Unit) {
-    val rooms = rememberFollowRooms(follows, 0)
+    val status = rememberFollowRooms(follows, 0)
+    val rooms = status.rooms
     val live = follows.filter { rooms[it]?.isLive == true }
     Box(Modifier.fillMaxSize()) {
         if (live.isEmpty()) Text(
-            "没有正在直播的关注",
+            if (status.loading && follows.isNotEmpty()) "查询中…" else "没有正在直播的关注",
             Modifier.align(Alignment.Center),
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

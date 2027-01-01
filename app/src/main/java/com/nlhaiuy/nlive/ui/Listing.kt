@@ -20,6 +20,7 @@ class Listing {
     var grid by mutableStateOf(LazyGridState())
     var loader: (suspend (Int) -> List<Room>)? = null
     var paged = false
+    var query = "" // 搜索结果对应的关键词
     var job: Job? = null
     var loadedAt = 0L
 }
