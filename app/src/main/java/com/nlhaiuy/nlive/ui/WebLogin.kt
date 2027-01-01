@@ -6,7 +6,8 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
@@ -18,6 +19,10 @@ import com.nlhaiuy.nlive.platform.DESKTOP_UA
 @Composable
 fun WebLogin(account: Account, onDone: (String) -> Unit, onCancel: () -> Unit) {
     fun cookie() = CookieManager.getInstance().getCookie(account.cookieUrl).orEmpty()
+
+    var page by remember { mutableStateOf<WebView?>(null) }
+    var canGoBack by remember { mutableStateOf(false) }
+    BackHandler(enabled = canGoBack) { page?.goBack() }
 
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -40,7 +45,10 @@ fun WebLogin(account: Account, onDone: (String) -> Unit, onCancel: () -> Unit) {
                     }
                     webViewClient = object : WebViewClient() {
                         private var done = false
-                        override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) = check()
+                        override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
+                            canGoBack = view.canGoBack()
+                            check()
+                        }
                         override fun onPageFinished(view: WebView, url: String) = check()
                         private fun check() {
                             val value = cookie()
@@ -51,6 +59,7 @@ fun WebLogin(account: Account, onDone: (String) -> Unit, onCancel: () -> Unit) {
                         }
                     }
                     loadUrl(account.loginUrl)
+                    page = this
                 }
             },
             onRelease = { it.destroy() },

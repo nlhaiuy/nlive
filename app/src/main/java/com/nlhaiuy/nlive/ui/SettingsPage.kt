@@ -12,6 +12,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+import androidx.activity.ComponentActivity
+import androidx.lifecycle.lifecycleScope
 import com.nlhaiuy.nlive.data.Account
 import com.nlhaiuy.nlive.data.Settings
 import com.nlhaiuy.nlive.platform.orderedPlatforms
@@ -37,7 +39,7 @@ fun SettingsPage(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val scope = (context as ComponentActivity).lifecycleScope // 切到别的页面时任务继续
     var shizuku by remember { mutableStateOf(shizukuState()) }
     val version = remember {
         context.packageManager.getPackageInfo(context.packageName, 0).let { "${it.versionName}（v${it.longVersionCode}）" }

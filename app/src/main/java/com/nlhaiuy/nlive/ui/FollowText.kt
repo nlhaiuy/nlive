@@ -12,12 +12,14 @@ import com.nlhaiuy.nlive.data.Follows
 import com.nlhaiuy.nlive.data.resolveLink
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import androidx.activity.ComponentActivity
+import androidx.lifecycle.lifecycleScope
 
 /** 关注列表以直播间链接的文本形式导入导出，一行一个。 */
 @Composable
 fun FollowTextItems(onRestored: () -> Unit) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val scope = (context as ComponentActivity).lifecycleScope // 切到别的页面时任务继续
     var importing by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     fun toast(text: String) = Toast.makeText(context, text, Toast.LENGTH_LONG).show()
