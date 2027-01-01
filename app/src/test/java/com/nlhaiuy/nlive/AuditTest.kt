@@ -75,4 +75,29 @@ class AuditTest {
             assertTrue(count("人气") > 0)
         }
     }
+
+    @Test
+    fun historyStatusAndConfirm() {
+        prefs().edit().putBoolean("set_auto_update", false).putString("follows", "bili:21144080").putString("group", "甲")
+            .putString("groups", """{"bili:21144080":"甲"}""")
+            .putString("history", """[{"k":"bili:6","a":"历史主播","t":"历史标题","c":"","f":""}]""").apply()
+        rule.mainClock.autoAdvance = false
+        ActivityScenario.launch(MainActivity::class.java).use {
+            settle(8)
+            assertTrue(prefs().getString("group", "") == "甲")
+            tap("历史")
+            settle(8)
+            println("AUDIT history live=${count("直播中")} off=${count("未开播")}")
+            assertTrue(count("直播中") + count("未开播") > 0)
+            rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("操作")).onLast()
+                .performSemanticsAction(SemanticsActions.OnClick)
+            settle(2)
+            println("AUDIT confirm=${count("删除这条观看记录")}")
+            assertTrue(count("删除这条观看记录") > 0)
+            tap("取消")
+            assertTrue(prefs().getString("history", "")!!.contains("历史主播"))
+            // 历史查询不能冲掉关注缓存
+            assertTrue(prefs().getString("follow_cache", "")!!.contains("21144080"))
+        }
+    }
 }

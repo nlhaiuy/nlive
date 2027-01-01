@@ -78,6 +78,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Refresh
 import com.nlhaiuy.nlive.ui.FollowGrid
+import com.nlhaiuy.nlive.ui.HistoryGrid
 import com.nlhaiuy.nlive.ui.LiveTheme
 import com.nlhaiuy.nlive.ui.RoomGrid
 import androidx.compose.foundation.horizontalScroll
@@ -226,6 +227,7 @@ class MainActivity : ComponentActivity() {
         }
         var line by remember { mutableIntStateOf(0) }
         var sleepMinutes by remember { mutableIntStateOf(0) }
+        var sleepLeft by remember { mutableIntStateOf(0) }
         var config by remember { mutableStateOf(DanmakuConfig.load(this)) }
         SideEffect {
             Bilibili.login = cookies["bili"].orEmpty()
@@ -243,7 +245,7 @@ class MainActivity : ComponentActivity() {
         var nextId by remember { mutableLongStateOf(0L) }
         var background by remember { mutableStateOf(prefs.getBoolean("background", false)) }
         var groups by remember { mutableStateOf(followStore.groups()) }
-        var groupFilter by remember { mutableStateOf("") }
+        var groupFilter by remember { mutableStateOf(prefs.getString("group", "").orEmpty()) }
         var grouping by remember { mutableStateOf<String?>(null) }
         var managing by remember { mutableStateOf(false) }
         val followQueryState = rememberTextFieldState()
@@ -252,6 +254,7 @@ class MainActivity : ComponentActivity() {
         var menuFor by remember { mutableStateOf<String?>(null) } // 打开了操作菜单的关注条目
         var finding by remember { mutableStateOf(false) } // 是否在关注中查找
         var clearing by remember { mutableStateOf(false) }
+        var forgetting by remember { mutableStateOf<String?>(null) } // 待删除的历史记录
         val searchStore = remember { SearchHistory(this) }
         var searches by remember { mutableStateOf(searchStore.load()) }
 
@@ -581,7 +584,10 @@ class MainActivity : ComponentActivity() {
 
         LaunchedEffect(sleepMinutes) {
             if (sleepMinutes > 0) {
-                delay(sleepMinutes * 60_000L)
+                for (left in sleepMinutes downTo 1) {
+                    sleepLeft = left
+                    delay(60_000L)
+                }
                 sleepMinutes = 0
                 closePlayer()
                 Toast.makeText(this@MainActivity, "定时关闭已到", Toast.LENGTH_LONG).show()
@@ -646,6 +652,7 @@ class MainActivity : ComponentActivity() {
                     followed = entry in follows,
                     danmakuOn = danmakuOn,
                     sleepMinutes = sleepMinutes,
+                    sleepLeft = sleepLeft,
                     config = config,
                     videoFit = settings.videoFit,
                     doubleTapPause = settings.doubleTapPause,
@@ -769,6 +776,20 @@ class MainActivity : ComponentActivity() {
             dismissButton = { TextButton(onClick = { clearing = false }) { Text("取消") } }
         )
 
+        forgetting?.let { entry ->
+            AlertDialog(
+                onDismissRequest = { forgetting = null },
+                title = { Text("删除这条观看记录？") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        history = historyStore.remove(entry)
+                        forgetting = null
+                    }) { Text("删除") }
+                },
+                dismissButton = { TextButton(onClick = { forgetting = null }) { Text("取消") } }
+            )
+        }
+
         grouping?.let { entry ->
             val nameState = remember(entry) { TextFieldState(groups[entry].orEmpty()) }
             AlertDialog(
@@ -888,7 +909,15 @@ class MainActivity : ComponentActivity() {
                         leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                         trailingIcon = if (keyword.isEmpty()) null else {
                             {
-                                IconButton(onClick = { keywordState.clearText() }) {
+                                IconButton(onClick = {
+                                    keywordState.clearText()
+                                    list.job?.cancel()
+                                    list.results = emptyList()
+                                    list.message = ""
+                                    list.hasMore = false
+                                    list.loader = null
+                                    list.query = ""
+                                }) {
                                     Icon(Icons.Filled.Close, "清除")
                                 }
                             }
@@ -929,12 +958,16 @@ class MainActivity : ComponentActivity() {
                         followQueryState.clearText()
                     }
                     val names = groups.filterKeys { it in follows }.values.distinct().sorted()
-                    if (groupFilter.isNotEmpty() && groupFilter !in names) SideEffect { groupFilter = "" }
+                    // 关注为空时不清掉记住的分组
+                    if (follows.isNotEmpty() && groupFilter.isNotEmpty() && groupFilter !in names) SideEffect { groupFilter = "" }
                     if (!showHistory && names.isNotEmpty()) Choices(
                         options = listOf("") + names,
                         selected = { it == groupFilter },
                         label = { it.ifEmpty { "全部" } },
-                        onSelect = { groupFilter = it },
+                        onSelect = {
+                            groupFilter = it
+                            prefs.edit().putString("group", it).apply()
+                        },
                         modifier = Modifier.padding(horizontal = 12.dp)
                     )
                     if (!showHistory && finding && follows.isNotEmpty()) {
@@ -954,17 +987,11 @@ class MainActivity : ComponentActivity() {
                             if (showHistory) "还没有观看记录" else "还没有关注，去“推荐”里看看",
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                    } else if (showHistory) RoomGrid(
-                        cards = history.map { (entry, item) ->
-                            val name = platforms.firstOrNull { it.key == entry.substringBefore(':') }?.name.orEmpty()
-                            Card(entry, item, name)
-                        },
-                        onOpen = { card ->
-                            platforms.firstOrNull { it.key == card.key.substringBefore(':') }
-                                ?.let { load(it, card.room.id) }
-                        },
-                        onMore = { history = historyStore.remove(it.key) },
-                        moreIcon = Icons.Filled.Close,
+                    } else if (showHistory) HistoryGrid(
+                        history = history,
+                        refreshKey = refresh,
+                        onOpen = { target, id -> load(target, id) },
+                        onRemove = { forgetting = it },
                         state = historyGrid,
                         modifier = Modifier.weight(1f)
                     ) else PullToRefreshBox(

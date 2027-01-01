@@ -27,6 +27,7 @@ fun VideoGestures(onTap: () -> Unit, onDoubleTap: () -> Unit, modifier: Modifier
     var label by remember { mutableStateOf("") }
     var level by remember { mutableFloatStateOf(0f) }
     var left by remember { mutableStateOf(true) }
+    var active by remember { mutableStateOf(false) }
     val tap by rememberUpdatedState(onTap)
     val doubleTap by rememberUpdatedState(onDoubleTap)
 
@@ -36,6 +37,8 @@ fun VideoGestures(onTap: () -> Unit, onDoubleTap: () -> Unit, modifier: Modifier
             .pointerInput(Unit) {
                 detectVerticalDragGestures(
                     onDragStart = { start ->
+                        val edge = 32.dp.toPx()
+                        active = start.y > edge && start.y < size.height - edge
                         left = start.x < size.width / 2
                         level = if (left) {
                             // 第一次调节时从系统当前亮度起步，避免突然跳变
@@ -51,6 +54,7 @@ fun VideoGestures(onTap: () -> Unit, onDoubleTap: () -> Unit, modifier: Modifier
                     onDragEnd = { label = "" },
                     onDragCancel = { label = "" }
                 ) { _, delta ->
+                    if (!active) return@detectVerticalDragGestures
                     level = (level - delta / size.height).coerceIn(0f, 1f)
                     if (left) {
                         activity.window.attributes = activity.window.attributes.apply {

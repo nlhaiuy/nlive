@@ -76,6 +76,7 @@ data class PlayerUi(
     val followed: Boolean,
     val danmakuOn: Boolean,
     val sleepMinutes: Int,
+    val sleepLeft: Int,
     val config: DanmakuConfig,
     val videoFit: Int,
     val doubleTapPause: Boolean,
@@ -125,6 +126,8 @@ fun PlayerScreen(
     val landscape = ui.full
     var videoView by remember { mutableStateOf<PlayerView?>(null) }
     var customSleep by remember { mutableStateOf(false) }
+    var unfollowing by remember { mutableStateOf(false) }
+    val follow = { if (ui.followed) unfollowing = true else actions.follow() }
     var picked by remember { mutableStateOf<Danmaku?>(null) } // 长按选中的弹幕
     val tabs = rememberPagerState { 3 }
     val scope = rememberCoroutineScope()
@@ -253,7 +256,7 @@ fun PlayerScreen(
                                     TextButton(onClick = { switching = true; controls = false }) {
                                         Text("换台", color = Color.White)
                                     }
-                                    IconButton(onClick = actions.follow) {
+                                    IconButton(onClick = follow) {
                                         Icon(
                                             if (ui.followed) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
                                             "关注",
@@ -261,7 +264,7 @@ fun PlayerScreen(
                                         )
                                     }
                                     VideoMenu(
-                                        if (ui.sleepMinutes == 0) "定时" else "${ui.sleepMinutes}分",
+                                        if (ui.sleepMinutes == 0) "定时" else "剩${ui.sleepLeft}分",
                                         sleepChoices, ::sleepLabel, ::sleep
                                     ) { menuOpen = it }
                                 }
@@ -345,7 +348,7 @@ fun PlayerScreen(
         }
 
         if (!ui.full && !ui.inPip) {
-            AnchorBar(ui, actions)
+            AnchorBar(ui, follow)
             SecondaryTabRow(selectedTabIndex = tabs.currentPage) {
                 listOf("聊天", "醒目留言", "关注").forEachIndexed { index, title ->
                     Tab(
@@ -381,7 +384,9 @@ fun PlayerScreen(
                     var sleepOpen by remember { mutableStateOf(false) }
                     Box {
                         IconButton(onClick = { sleepOpen = true }) {
-                            Icon(painterResource(R.drawable.ic_timer), "定时关闭")
+                            BadgedBox(badge = { if (ui.sleepMinutes > 0) Badge { Text("${ui.sleepLeft}") } }) {
+                                Icon(painterResource(R.drawable.ic_timer), "定时关闭")
+                            }
                         }
                         DropdownMenu(expanded = sleepOpen, onDismissRequest = { sleepOpen = false }) {
                             sleepChoices.forEach {
@@ -427,6 +432,18 @@ fun PlayerScreen(
             }
         )
     }
+
+    if (unfollowing) AlertDialog(
+        onDismissRequest = { unfollowing = false },
+        title = { Text("取消关注？") },
+        confirmButton = {
+            TextButton(onClick = {
+                unfollowing = false
+                actions.follow()
+            }) { Text("取消关注") }
+        },
+        dismissButton = { TextButton(onClick = { unfollowing = false }) { Text("保留") } }
+    )
 
     if (customSleep) {
         val input = rememberTextFieldState()
@@ -489,7 +506,7 @@ private fun liveFor(startedAt: Long): String? {
 }
 
 @Composable
-private fun AnchorBar(ui: PlayerUi, actions: PlayerActions) {
+private fun AnchorBar(ui: PlayerUi, onFollow: () -> Unit) {
     Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Avatar(ui.meta ?: Room(ui.roomId, "", "", false), 44.dp)
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
@@ -515,7 +532,7 @@ private fun AnchorBar(ui: PlayerUi, actions: PlayerActions) {
                 overflow = TextOverflow.Ellipsis
             )
         }
-        FilledTonalButton(onClick = actions.follow) { Text(if (ui.followed) "已关注" else "关注") }
+        FilledTonalButton(onClick = onFollow) { Text(if (ui.followed) "已关注" else "关注") }
     }
 }
 
