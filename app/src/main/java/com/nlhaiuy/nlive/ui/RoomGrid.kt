@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package com.nlhaiuy.nlive.ui
 
 import androidx.compose.foundation.background
@@ -11,6 +13,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -36,7 +39,9 @@ fun RoomGrid(
     onMore: ((Card) -> Unit)? = null,
     moreIcon: ImageVector = Icons.Filled.MoreVert,
     onLoadMore: (() -> Unit)? = null,
-    state: LazyGridState = rememberLazyGridState()
+    state: LazyGridState = rememberLazyGridState(),
+    loadingMore: Boolean = false,
+    onLongPress: ((Card) -> Unit)? = onMore
 ) {
     LazyVerticalGrid(
         columns = GridCells.Adaptive(164.dp),
@@ -51,7 +56,7 @@ fun RoomGrid(
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.clip(RoundedCornerShape(16.dp)).combinedClickable(
                     onClick = { onOpen(card) },
-                    onLongClick = onMore?.let { { it(card) } }
+                    onLongClick = onLongPress?.let { { it(card) } }
                 )
             ) {
                 Box(
@@ -99,8 +104,10 @@ fun RoomGrid(
                 }
             }
         }
-        if (onLoadMore != null) item(span = { GridItemSpan(maxLineSpan) }) {
-            OutlinedButton(onClick = onLoadMore, modifier = Modifier.fillMaxWidth()) { Text("加载更多") }
+        // 滚到底部自动取下一页
+        if (onLoadMore != null || loadingMore) item(span = { GridItemSpan(maxLineSpan) }) {
+            if (onLoadMore != null) LaunchedEffect(cards.size) { onLoadMore() }
+            Box(Modifier.fillMaxWidth().height(56.dp), contentAlignment = Alignment.Center) { LoadingIndicator() }
         }
     }
 }

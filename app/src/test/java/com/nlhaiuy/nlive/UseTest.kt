@@ -119,4 +119,38 @@ class UseTest {
             assertEquals(0f, scrolled(), 1f)
         }
     }
+
+    /** 列表条目数：能滚到的最大下标加一。 */
+    private fun count(): Int {
+        val grid = rule.onAllNodes(hasScrollToIndexAction()).onLast()
+        var n = 0
+        while (n < 500 && runCatching { grid.performScrollToIndex(n) }.isSuccess) n++
+        return n
+    }
+
+    @Test
+    fun loadsMoreAndFollows() {
+        val prefs = RuntimeEnvironment.getApplication().getSharedPreferences("live", Context.MODE_PRIVATE)
+        prefs.edit().putBoolean("set_auto_update", false).putString("follows", "").apply()
+        rule.mainClock.autoAdvance = false
+        ActivityScenario.launch(MainActivity::class.java).use {
+            settle(3)
+            tap("推荐")
+            settle(5)
+            val first = count() // 滚到底会触发下一页
+            settle(8)
+            val second = count()
+            println("USE items first=$first second=$second")
+            assertTrue(second > first)
+
+            rule.onAllNodes(hasScrollToIndexAction()).onLast().performScrollToIndex(0)
+            settle(2)
+            rule.onAllNodes(androidx.compose.ui.test.hasClickAction() and androidx.compose.ui.test.hasAnyAncestor(hasScrollToIndexAction()))[0]
+                .performSemanticsAction(SemanticsActions.OnLongClick)
+            settle(2)
+            println("USE follows=${prefs.getString("follows", "")}")
+            assertTrue(!prefs.getString("follows", "").isNullOrEmpty())
+            assertTrue(rule.onAllNodesWithText("已关注").fetchSemanticsNodes().isNotEmpty())
+        }
+    }
 }

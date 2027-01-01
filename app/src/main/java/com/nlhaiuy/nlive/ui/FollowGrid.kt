@@ -24,7 +24,11 @@ private var lastRooms = emptyMap<String, Room>()
 
 /** 并发查询关注房间的开播状态。 */
 @Composable
-internal fun rememberFollowRooms(entries: List<String>, refreshKey: Int): Map<String, Room> {
+internal fun rememberFollowRooms(
+    entries: List<String>,
+    refreshKey: Int,
+    onLoaded: () -> Unit = {}
+): Map<String, Room> {
     var rooms by remember { mutableStateOf(lastRooms) }
 
     LaunchedEffect(entries, refreshKey) {
@@ -45,6 +49,7 @@ internal fun rememberFollowRooms(entries: List<String>, refreshKey: Int): Map<St
             }.awaitAll().filterNotNull().toMap()
         }
         lastRooms = rooms
+        onLoaded()
     }
     return rooms
 }
@@ -58,9 +63,10 @@ fun FollowGrid(
     onOpen: (LivePlatform, String) -> Unit,
     onMore: (String) -> Unit,
     modifier: Modifier = Modifier,
-    state: LazyGridState = rememberLazyGridState()
+    state: LazyGridState = rememberLazyGridState(),
+    onLoaded: () -> Unit = {}
 ) {
-    val rooms = rememberFollowRooms(entries, refreshKey)
+    val rooms = rememberFollowRooms(entries, refreshKey, onLoaded)
 
     val cards = entries.mapNotNull { entry ->
         val (platform, id) = parseEntry(entry) ?: return@mapNotNull null
