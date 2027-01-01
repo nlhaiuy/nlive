@@ -35,6 +35,7 @@ internal class Diagnostics(context: Context, private val exo: ExoPlayer, private
     private var opened = 0L // 这次连接开始的时间
     private var played = false // 这次连接已经出过画面或声音
     private var stalledAt = 0L
+    private var lastError = ""
 
     // 一次观看（直到换房间或停止）的合计
     private var since = 0L
@@ -90,7 +91,6 @@ internal class Diagnostics(context: Context, private val exo: ExoPlayer, private
         if (since == 0L) since = SystemClock.elapsedRealtime()
         opened = SystemClock.elapsedRealtime()
         played = false
-        stalledAt = 0L
         val path = url.substringBefore('?')
         val kind = when {
             path.endsWith(".m3u8") -> "HLS"
@@ -107,6 +107,8 @@ internal class Diagnostics(context: Context, private val exo: ExoPlayer, private
         val seconds = (SystemClock.elapsedRealtime() - since) / 1000
         PlayLog.add("小结：观看 ${seconds / 60}分${seconds % 60}秒，卡顿 $stalls 次共 ${tenths(stalledFor)} 秒，丢帧 $dropped")
         since = 0L
+        stalledAt = 0L
+        lastError = ""
         stalls = 0
         stalledFor = 0L
         dropped = 0
@@ -142,6 +144,7 @@ internal class Diagnostics(context: Context, private val exo: ExoPlayer, private
             Player.STATE_READY -> if (!played) {
                 played = true
                 PlayLog.add("起播用时 ${tenths(SystemClock.elapsedRealtime() - opened)} 秒")
+                endStall()
             } else endStall()
 
             Player.STATE_ENDED -> PlayLog.add("直播流结束（服务器断开或地址过期）")
@@ -170,7 +173,12 @@ internal class Diagnostics(context: Context, private val exo: ExoPlayer, private
         error: IOException,
         wasCanceled: Boolean
     ) {
-        if (!wasCanceled) PlayLog.add("下载出错：${error.javaClass.simpleName} ${error.message}")
+        val text = "下载出错：${error.javaClass.simpleName} ${error.message}"
+        // 断网时同一个错误会连续报，只记第一次
+        if (!wasCanceled && text != lastError) {
+            lastError = text
+            PlayLog.add(text)
+        }
     }
 
     override fun onVideoDecoderInitialized(

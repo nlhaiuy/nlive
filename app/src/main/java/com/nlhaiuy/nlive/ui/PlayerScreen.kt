@@ -399,14 +399,14 @@ fun PlayerScreen(
                 Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("聊天", "留言", "关注").forEachIndexed { index, title ->
                         PageTab(title, tabs.currentPage == index) { scope.launch { tabs.animateScrollToPage(index) } }
                     }
                 }
                 var sleepOpen by remember { mutableStateOf(false) }
                 Box {
-                    IconButton(onClick = { sleepOpen = true }) {
+                    IconButton(onClick = { sleepOpen = true }, modifier = Modifier.size(40.dp)) {
                         BadgedBox(badge = { if (ui.sleepMinutes > 0) Badge { Text("${ui.sleepLeft}") } }) {
                             Icon(painterResource(R.drawable.ic_timer), "定时关闭")
                         }
@@ -423,8 +423,10 @@ fun PlayerScreen(
                         }
                     }
                 }
-                IconButton(onClick = actions.pip) { Icon(painterResource(R.drawable.ic_pip), "小窗") }
-                IconButton(onClick = { panel = true }) { Icon(Icons.Filled.Settings, "清晰度和弹幕设置") }
+                IconButton(onClick = actions.pip, modifier = Modifier.size(40.dp)) { Icon(painterResource(R.drawable.ic_pip), "小窗") }
+                IconButton(onClick = { panel = true }, modifier = Modifier.size(40.dp)) {
+                    Icon(Icons.Filled.Settings, "清晰度和弹幕设置")
+                }
             }
         }
     }
@@ -514,7 +516,7 @@ private fun PageTab(title: String, selected: Boolean, onClick: () -> Unit) {
         modifier = Modifier.clip(CircleShape)
             .background(if (selected) colors.secondaryContainer else colors.surfaceContainer)
             .selectable(selected, onClick = onClick, role = Role.Tab)
-            .padding(horizontal = 14.dp, vertical = 10.dp)
+            .padding(horizontal = 10.dp, vertical = 9.dp)
     )
 }
 
@@ -571,7 +573,7 @@ private fun TopBar(ui: PlayerUi, onBack: () -> Unit, onFollow: () -> Unit, menu:
                 overflow = TextOverflow.Ellipsis
             )
         }
-        Button(onClick = onFollow, contentPadding = PaddingValues(horizontal = 16.dp)) {
+        Button(onClick = onFollow, contentPadding = PaddingValues(horizontal = 14.dp)) {
             Text(if (ui.followed) "已关注" else "关注")
         }
         menu()
