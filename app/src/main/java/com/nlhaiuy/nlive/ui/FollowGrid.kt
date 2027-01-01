@@ -1,5 +1,11 @@
 package com.nlhaiuy.nlive.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.*
@@ -26,6 +32,36 @@ internal fun parseEntry(entry: String): Pair<LivePlatform, String>? {
 /** 上次查到的状态。从直播间返回时先用它，列表不会打乱顺序再跳一次。 */
 private var lastRooms = emptyMap<String, Room>()
 
+/** 观看历史：按观看顺序排列，另外标出现在是否在播。 */
+@Composable
+fun HistoryGrid(
+    history: List<Pair<String, Room>>,
+    refreshKey: Int,
+    onOpen: (LivePlatform, String) -> Unit,
+    onRemove: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    state: LazyGridState = rememberLazyGridState()
+) {
+    val status = rememberFollowRooms(history.map { it.first }, refreshKey, keep = false)
+    RoomGrid(
+        cards = history.map { (entry, item) ->
+            val now = status.rooms[entry]
+            val label = parseEntry(entry)?.first?.name.orEmpty() + when {
+                now == null -> ""
+                now.isLive -> " · 直播中"
+                else -> " · 未开播"
+            }
+            // 在播时显示现在的封面和标题，下播后仍是看过时的样子
+            Card(entry, if (now?.isLive == true) now else item, label)
+        },
+        onOpen = { card -> parseEntry(card.key)?.let { onOpen(it.first, card.room.id) } },
+        onMore = { onRemove(it.key) },
+        moreIcon = Icons.Filled.Close,
+        state = state,
+        modifier = modifier
+    )
+}
+
 internal class FollowStatus(val rooms: Map<String, Room>, val loading: Boolean)
 
 /** 并发查询关注房间的开播状态。 */
@@ -33,7 +69,8 @@ internal class FollowStatus(val rooms: Map<String, Room>, val loading: Boolean)
 internal fun rememberFollowRooms(
     entries: List<String>,
     refreshKey: Int,
-    onLoaded: () -> Unit = {}
+    onLoaded: () -> Unit = {},
+    keep: Boolean = true // 关注列表的名字头像要存下来，历史记录不用
 ): FollowStatus {
     val context = LocalContext.current
     var rooms by remember { mutableStateOf(lastRooms) }
@@ -65,11 +102,13 @@ internal fun rememberFollowRooms(
             queries.joinAll()
             early.cancel()
         }
-        rooms = rooms.filterKeys { it in entries } + found
-        lastRooms = rooms
-        // 这次没查到的保留原来缓存的名字和头像
-        val cache = FollowCache(context)
-        cache.save(cache.load().filterKeys { it in entries } + rooms)
+        rooms = rooms + found
+        lastRooms = lastRooms + found
+        if (keep) {
+            // 这次没查到的保留原来缓存的名字和头像
+            val cache = FollowCache(context)
+            cache.save((cache.load() + rooms).filterKeys { it in entries })
+        }
         loading = false
         onLoaded()
     }
@@ -121,7 +160,9 @@ fun FollowGrid(
         previous.addAll(order)
     }
 
-    RoomGrid(
+    if (cards.isEmpty()) Box(modifier, contentAlignment = Alignment.Center) {
+        Text("没有匹配的关注", color = MaterialTheme.colorScheme.onSurfaceVariant)
+    } else RoomGrid(
         cards = cards,
         onOpen = { card -> parseEntry(card.key)?.let { onOpen(it.first, it.second) } },
         onMore = { onMore(it.key) },
