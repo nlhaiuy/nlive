@@ -13,6 +13,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.session.MediaSession
 import com.nlhaiuy.nlive.platform.Stream
 
 /** 播放一组线路，当前线路出错时自动换下一条。 */
@@ -32,6 +33,9 @@ class LivePlayer(context: Context, private val onGiveUp: () -> Unit) {
         .setHandleAudioBecomingNoisy(true)
         .build()
         .apply { setWakeMode(C.WAKE_MODE_NETWORK) }
+
+    // 让耳机、蓝牙和车机上的播放暂停键起作用
+    private val session = MediaSession.Builder(context, exo).setId("live-${System.nanoTime()}").build()
 
     private var lines = emptyList<Stream>()
     private var index = 0
@@ -104,6 +108,12 @@ class LivePlayer(context: Context, private val onGiveUp: () -> Unit) {
         exo.prepare()
         exo.playWhenReady = playWhenReady
         onLine(index)
+    }
+
+    fun release() {
+        handler.removeCallbacks(stalled)
+        session.release()
+        exo.release()
     }
 
     /** 离开播放页时停止并清空线路。 */

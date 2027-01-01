@@ -34,7 +34,8 @@ class PlaybackService : Service() {
         )
         val notification = Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_launcher_monochrome)
-            .setContentTitle("nlive 正在播放")
+            .setContentTitle(title.ifEmpty { "nlive 正在播放" })
+            .setContentText(text.ifEmpty { null })
             .setContentIntent(open)
             .addAction(Notification.Action.Builder(null, "停止", stop).build())
             .build()
@@ -50,6 +51,8 @@ class PlaybackService : Service() {
         private const val CHANNEL = "playback"
         private const val STOP = "stop"
         var onStop: () -> Unit = {}
+        var title = "" // 通知里显示的主播名和直播标题
+        var text = ""
 
         fun set(context: Context, running: Boolean) {
             val intent = Intent(context, PlaybackService::class.java)
