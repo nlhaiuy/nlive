@@ -33,16 +33,32 @@ object Douyu : LivePlatform {
 
     private fun json(url: String, form: Map<String, String>? = null) = JSONObject(fetch(url, headers, form))
 
+    /** 分区接口只给头像的路径部分。 */
+    private fun avatar(value: String) = when {
+        value.isEmpty() || value.startsWith("http") -> value
+        else -> "https://apic.douyucdn.cn/upload/${value}_middle.jpg"
+    }
+
+    private fun listed(item: JSONObject) = Room(
+        item.getString("rid"), item.getString("nn"), item.getString("rn"), true, item.optString("rs16"),
+        avatar = avatar(item.optString("av")), viewers = popularity(item.optString("ol"))
+    )
+
     override suspend fun recommend(page: Int): List<Room> = withContext(Dispatchers.IO) {
         json("$WEB/japi/weblist/apinc/allpage/6/$page").getJSONObject("data").optJSONArray("rl").objects()
             .filter { it.optInt("type") == 1 }
-            .map { Room(it.getString("rid"), it.getString("nn"), it.getString("rn"), true, it.optString("rs16")) }
+            .map(::listed)
     }
 
     override suspend fun search(keyword: String, page: Int): List<Room> = withContext(Dispatchers.IO) {
         json("$WEB/japi/search/api/searchShow?kw=${encode(keyword)}&page=$page&pageSize=20")
             .getJSONObject("data").optJSONArray("relateShow").objects()
-            .map { Room(it.getString("rid"), it.getString("nickName"), it.getString("roomName"), true, it.optString("roomSrc")) }
+            .map {
+                Room(
+                    it.getString("rid"), it.getString("nickName"), it.getString("roomName"), it.optInt("isLive", 1) == 1,
+                    it.optString("roomSrc"), avatar = it.optString("avatar"), viewers = popularity(it.optString("hot"))
+                )
+            }
     }
 
     override suspend fun categories(): List<Category> = withContext(Dispatchers.IO) {
@@ -57,7 +73,7 @@ object Douyu : LivePlatform {
     override suspend fun categoryRooms(category: Category, page: Int): List<Room> = withContext(Dispatchers.IO) {
         json("$WEB/gapi/rkc/directory/mixList/2_${category.id}/$page").getJSONObject("data").optJSONArray("rl")
             .objects().filter { it.optInt("type") == 1 }
-            .map { Room(it.getString("rid"), it.getString("nn"), it.getString("rn"), true, it.optString("rs16")) }
+            .map(::listed)
     }
 
     override suspend fun room(roomId: String): Room = withContext(Dispatchers.IO) {
@@ -65,7 +81,9 @@ object Douyu : LivePlatform {
         val live = room.optInt("show_status") == 1 && room.optInt("videoLoop") != 1
         Room(
             roomId, room.getString("owner_name"), room.getString("room_name"), live, room.optString("room_pic"),
-            if (live) room.optLong("show_time") else 0
+            if (live) room.optLong("show_time") else 0,
+            room.optString("owner_avatar"),
+            if (live) popularity(room.optJSONObject("room_biz_all")?.optString("hot").orEmpty()) else ""
         )
     }
 

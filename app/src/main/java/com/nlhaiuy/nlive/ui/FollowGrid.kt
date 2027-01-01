@@ -3,6 +3,9 @@ package com.nlhaiuy.nlive.ui
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.*
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.platform.LocalContext
+import com.nlhaiuy.nlive.data.FollowCache
 import androidx.compose.ui.Modifier
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
@@ -29,6 +32,7 @@ internal fun rememberFollowRooms(
     refreshKey: Int,
     onLoaded: () -> Unit = {}
 ): Map<String, Room> {
+    val context = LocalContext.current
     var rooms by remember { mutableStateOf(lastRooms) }
 
     LaunchedEffect(entries, refreshKey) {
@@ -49,6 +53,9 @@ internal fun rememberFollowRooms(
             }.awaitAll().filterNotNull().toMap()
         }
         lastRooms = rooms
+        // 这次没查到的保留原来缓存的名字和头像
+        val cache = FollowCache(context)
+        cache.save(cache.load().filterKeys { it in entries } + rooms)
         onLoaded()
     }
     return rooms
@@ -68,19 +75,34 @@ fun FollowGrid(
 ) {
     val rooms = rememberFollowRooms(entries, refreshKey, onLoaded)
 
+    val context = LocalContext.current
+    val cached = remember { FollowCache(context).load() }
     val cards = entries.mapNotNull { entry ->
         val (platform, id) = parseEntry(entry) ?: return@mapNotNull null
         val room = rooms[entry]
         val status = when {
-            room == null -> "状态未知"
-            room.isLive -> "直播中"
-            else -> "未开播"
+            room == null -> ""
+            room.isLive -> " · 直播中"
+            else -> " · 未开播"
         }
-        Card(entry, room ?: Room(id, id, "", false), "${platform.name} · $status")
+        Card(entry, room ?: cached[entry] ?: Room(id, id, "", false), platform.name + status)
     }.filter { card ->
         query.isBlank() || listOf(card.room.anchor, card.room.title, card.key, card.label)
             .any { it.contains(query.trim(), ignoreCase = true) }
     }.sortedByDescending { it.room.isLive }
+
+    // 网格默认跟着原来第一张卡片走，重新排序后会跟到下面去；这里让它留在原来的位置
+    val order = cards.map { it.key }
+    val previous = remember { mutableListOf<String>() }
+    SideEffect {
+        if (previous.isNotEmpty() && previous != order) {
+            Snapshot.withoutReadObservation {
+                state.requestScrollToItem(state.firstVisibleItemIndex, state.firstVisibleItemScrollOffset)
+            }
+        }
+        previous.clear()
+        previous.addAll(order)
+    }
 
     RoomGrid(
         cards = cards,

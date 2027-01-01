@@ -14,7 +14,10 @@ class History(context: Context) {
         return (0 until array.length()).map {
             val item = array.getJSONObject(it)
             val entry = item.getString("k")
-            entry to Room(entry.substringAfter(':'), item.optString("a"), item.optString("t"), false, item.optString("c"))
+            entry to Room(
+                entry.substringAfter(':'), item.optString("a"), item.optString("t"), false, item.optString("c"),
+                avatar = item.optString("f")
+            )
         }
     }
 
@@ -29,7 +32,7 @@ class History(context: Context) {
         val array = JSONArray()
         items.forEach { (entry, room) ->
             array.put(
-                JSONObject().put("k", entry).put("a", room.anchor).put("t", room.title).put("c", room.cover)
+                JSONObject().put("k", entry).put("a", room.anchor).put("t", room.title).put("c", room.cover).put("f", room.avatar)
             )
         }
         prefs.edit().putString("history", array.toString()).apply()
