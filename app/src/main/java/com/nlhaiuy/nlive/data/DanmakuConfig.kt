@@ -28,6 +28,20 @@ data class DanmakuConfig(
 
     fun blocks(text: String) = rules.any { it.containsMatchIn(text) }
 
+    /** 把一段文字整体加进屏蔽词。 */
+    fun withBlocked(text: String): DanmakuConfig {
+        val word = text.trim()
+        if (word.isEmpty()) return this
+        // 含分隔符或斜杠时写成正则，避免被拆成几个词
+        val rule = if (word.none { it.isWhitespace() || it in ",，/" }) word else {
+            val escaped = word.replace(Regex("""[\\^$.|?*+()\[\]{}]"""), """\\$0""")
+                .replace("/", """\x2F""")
+                .replace(Regex("""\s"""), """\\s""")
+            "/$escaped/"
+        }
+        return copy(blocked = "$blocked $rule".trim())
+    }
+
     fun save(context: Context) {
         context.getSharedPreferences("live", Context.MODE_PRIVATE).edit()
             .putFloat("dm_size", size).putFloat("dm_opacity", opacity).putFloat("dm_speed", speed)
