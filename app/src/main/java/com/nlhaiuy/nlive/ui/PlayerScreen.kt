@@ -23,6 +23,9 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
@@ -353,13 +356,10 @@ fun PlayerScreen(
         if (!ui.full && !ui.inPip) {
             AnchorBar(ui, follow)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                SecondaryTabRow(selectedTabIndex = tabs.currentPage, modifier = Modifier.weight(1f), divider = {}) {
+                // 自带的标签栏每格太宽，和右边的按钮放一排时文字会被挤掉
+                Row(Modifier.weight(1f).padding(start = 6.dp)) {
                     listOf("聊天", "留言", "关注").forEachIndexed { index, title ->
-                        Tab(
-                            selected = tabs.currentPage == index,
-                            onClick = { scope.launch { tabs.animateScrollToPage(index) } },
-                            text = { Text(title, maxLines = 1) }
-                        )
+                        PageTab(title, tabs.currentPage == index) { scope.launch { tabs.animateScrollToPage(index) } }
                     }
                 }
                 val small = Modifier.size(40.dp)
@@ -479,6 +479,29 @@ fun PlayerScreen(
 }
 
 @Composable
+private fun PageTab(title: String, selected: Boolean, onClick: () -> Unit) {
+    val color = MaterialTheme.colorScheme.primary
+    Column(
+        Modifier.selectable(selected, onClick = onClick, role = Role.Tab).width(IntrinsicSize.Max)
+            .padding(horizontal = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            title,
+            style = MaterialTheme.typography.titleSmall,
+            color = if (selected) color else MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.padding(top = 12.dp, bottom = 9.dp)
+        )
+        Box(
+            Modifier.fillMaxWidth().height(3.dp)
+                .background(if (selected) color else Color.Transparent, RoundedCornerShape(2.dp))
+        )
+    }
+}
+
+@Composable
 private fun Options(ui: PlayerUi, actions: PlayerActions, player: LivePlayer) {
     PlayerOptions(
         info = ui.info,
@@ -508,32 +531,39 @@ private fun liveFor(startedAt: Long): String? {
 
 @Composable
 private fun AnchorBar(ui: PlayerUi, onFollow: () -> Unit) {
-    Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Avatar(ui.meta ?: Room(ui.roomId, "", "", false), 44.dp)
-        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-            Text(
-                ui.meta?.anchor?.ifEmpty { ui.roomId } ?: ui.roomId,
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            // 标题单独一行，和人气、时长挤在一起会被截掉
-            ui.meta?.title?.ifEmpty { null }?.let {
-                Text(it, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Avatar(ui.meta ?: Room(ui.roomId, "", "", false), 40.dp)
+            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                Text(
+                    ui.meta?.anchor?.ifEmpty { ui.roomId } ?: ui.roomId,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    listOfNotNull(
+                        ui.platform.name,
+                        ui.meta?.viewers?.ifEmpty { null }?.let { "人气 $it" },
+                        liveFor(ui.meta?.startedAt ?: 0)
+                    ).joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
+            FilledTonalButton(onClick = onFollow) { Text(if (ui.followed) "已关注" else "关注") }
+        }
+        ui.meta?.title?.ifEmpty { null }?.let {
             Text(
-                listOfNotNull(
-                    ui.platform.name,
-                    ui.meta?.viewers?.ifEmpty { null }?.let { "人气 $it" },
-                    liveFor(ui.meta?.startedAt ?: 0)
-                ).joinToString(" · "),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                it,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 8.dp)
             )
         }
-        FilledTonalButton(onClick = onFollow) { Text(if (ui.followed) "已关注" else "关注") }
     }
 }
 
