@@ -9,6 +9,7 @@ import android.graphics.Typeface
 import android.view.Choreographer
 import android.view.View
 import com.nlhaiuy.nlive.data.DanmakuConfig
+import com.nlhaiuy.nlive.log.PlayLog
 import kotlin.math.ceil
 import kotlin.math.min
 
@@ -37,6 +38,9 @@ class DanmakuView(context: Context) : View(context) {
     private val frame = object : Choreographer.FrameCallback {
         override fun doFrame(frameTimeNanos: Long) {
             val seconds = if (lastFrame == 0L) 0f else ((frameTimeNanos - lastFrame) / 1e9f).coerceIn(0f, 0.1f)
+            // 弹幕在滚时两帧隔得太久，就是界面卡住了（超过 3 秒的是切后台，不算）
+            val gap = if (lastFrame == 0L) 0L else (frameTimeNanos - lastFrame) / 1_000_000
+            if (gap in 250..3000 && windowVisibility == VISIBLE) PlayLog.add("界面停顿 $gap 毫秒（弹幕 ${items.size} 条）")
             lastFrame = frameTimeNanos
             advance(seconds)
             invalidate()

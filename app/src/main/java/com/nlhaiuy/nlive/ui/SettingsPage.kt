@@ -197,6 +197,15 @@ fun SettingsPage(
                 intervals.indexOf(settings.followRefresh).coerceAtLeast(0)
             ) { settings.followRefresh = intervals[it] }
         }
+        Group("排查问题") {
+            var log by remember { mutableStateOf(false) }
+            ListItem(
+                content = { Text("播放日志") },
+                supportingContent = { Text("卡顿、丢帧、下载速度和报错都记在这里，可以分享") },
+                trailingContent = { TextButton(onClick = { log = true }) { Text("查看") } }
+            )
+            if (log) LogDialog { log = false }
+        }
         Group("数据") {
             BackupItems(onRestored)
             FollowTextItems(onRestored)
