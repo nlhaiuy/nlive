@@ -10,6 +10,10 @@ import android.app.PictureInPictureParams
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.os.Bundle
+import androidx.media3.common.VideoSize
+import androidx.media3.common.Player
+import androidx.media3.common.MediaItem
+import android.util.Rational
 import androidx.compose.ui.platform.LocalFocusManager
 import com.nlhaiuy.nlive.ui.Listing
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -112,6 +116,13 @@ class MainActivity : ComponentActivity() {
     private var inPip by mutableStateOf(false)
     private var watching by mutableStateOf(false)
     private var shared by mutableStateOf<String?>(null)
+    private var videoTall by mutableStateOf(false) // 当前画面是竖的
+    private var tallFull by mutableStateOf(false) // 竖屏画面的全屏：手机不转向
+    private var videoRatio = Rational(16, 9)
+
+    /** 小窗比例跟着画面走，系统只接受 1:2.39 到 2.39:1。 */
+    private fun pipParams(): PictureInPictureParams =
+        PictureInPictureParams.Builder().setAspectRatio(videoRatio).build()
 
     /** 从其他应用分享直播间链接进来。 */
     private fun readShare(intent: Intent?) {
@@ -147,7 +158,7 @@ class MainActivity : ComponentActivity() {
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
         val background = getSharedPreferences("live", MODE_PRIVATE).getBoolean("background", false)
-        if (watching && !background) enterPictureInPictureMode(PictureInPictureParams.Builder().build())
+        if (watching && !background) enterPictureInPictureMode(pipParams())
     }
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
@@ -155,14 +166,20 @@ class MainActivity : ComponentActivity() {
         inPip = isInPictureInPictureMode
     }
 
-    /** 按当前方向在全屏横屏和竖屏之间切换。 */
+    /** 进出全屏。横的画面转成横屏，竖的画面保持手机竖着铺满。 */
     private fun toggleFullscreen() {
-        requestedOrientation =
-            if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
-                ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-            } else {
-                ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-            }
+        val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        when {
+            tallFull -> tallFull = false
+            landscape -> requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            videoTall -> enterTallFull()
+            else -> requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        }
+    }
+
+    private fun enterTallFull() {
+        tallFull = true
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
     }
 
     @Composable
@@ -326,9 +343,45 @@ class MainActivity : ComponentActivity() {
             else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
 
-        // 播放页横屏即全屏
+        // 换了房间要等第一帧出来，才知道画面方向
+        var autoFull by remember { mutableStateOf(false) }
+        DisposableEffect(player) {
+            var fresh = true
+            val listener = object : Player.Listener {
+                override fun onVideoSizeChanged(videoSize: VideoSize) {
+                    val width = (videoSize.width * videoSize.pixelWidthHeightRatio).toInt()
+                    val height = videoSize.height
+                    if (width <= 0 || height <= 0) return
+                    videoTall = height > width
+                    val ratio = (width.toFloat() / height).coerceIn(1 / 2.39f, 2.39f)
+                    videoRatio = Rational((ratio * 1000).toInt(), 1000)
+                }
+
+                override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                    fresh = true
+                }
+
+                override fun onRenderedFirstFrame() {
+                    if (!fresh) return
+                    fresh = false
+                    val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+                    // 全屏状态下（或设置了进房自动全屏）按新画面的方向调整
+                    if (videoTall) {
+                        if (landscape || autoFull) enterTallFull()
+                    } else if (tallFull || autoFull) {
+                        tallFull = false
+                        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                    }
+                    autoFull = false
+                }
+            }
+            player.exo.addListener(listener)
+            onDispose { player.exo.removeListener(listener) }
+        }
+
+        // 播放页横屏即全屏；竖的画面另有不转向的全屏
         val full = !inPip && playerOpen &&
-            LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+            (tallFull || LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE)
         LaunchedEffect(full) {
             val bars = WindowCompat.getInsetsController(window, window.decorView)
             bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
@@ -346,13 +399,12 @@ class MainActivity : ComponentActivity() {
                 info = null
                 watching = false
                 meta = null
+                videoTall = false
             }
             current = target
             room = id
             playerOpen = true
-            if (entering && settings.autoFullscreen) {
-                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-            }
+            if (entering) autoFull = settings.autoFullscreen
             job = scope.launch {
                 message = "加载中…"
                 try {
@@ -398,6 +450,8 @@ class MainActivity : ComponentActivity() {
             info = null
             watching = false
             playerOpen = false
+            tallFull = false
+            autoFull = false
             requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             refresh++
         }
@@ -556,6 +610,7 @@ class MainActivity : ComponentActivity() {
                     message = message,
                     line = line,
                     full = full,
+                    tall = videoTall,
                     inPip = inPip,
                     followed = entry in follows,
                     danmakuOn = danmakuOn,
@@ -570,7 +625,7 @@ class MainActivity : ComponentActivity() {
                     reload = { load(current, room) },
                     quality = { load(current, room, it) },
                     fullscreen = { toggleFullscreen() },
-                    pip = { enterPictureInPictureMode(PictureInPictureParams.Builder().build()) },
+                    pip = { enterPictureInPictureMode(pipParams()) },
                     follow = { follows = followStore.toggle(entry) },
                     danmaku = {
                         danmakuOn = !danmakuOn

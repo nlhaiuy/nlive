@@ -73,6 +73,7 @@ data class PlayerUi(
     val message: String,
     val line: Int,
     val full: Boolean,
+    val tall: Boolean,
     val inPip: Boolean,
     val followed: Boolean,
     val danmakuOn: Boolean,
@@ -178,7 +179,9 @@ fun PlayerScreen(
         }
     ) {
         Box(
-            (if (ui.full || ui.inPip) Modifier.fillMaxSize() else Modifier.fillMaxWidth().aspectRatio(16f / 9f))
+            (if (ui.full || ui.inPip) Modifier.fillMaxSize()
+            // 竖的画面给高一些，同时给聊天留出位置
+            else Modifier.fillMaxWidth().aspectRatio(if (ui.tall) 1f else 16f / 9f))
                 .background(Color.Black)
         ) {
             AndroidView(
