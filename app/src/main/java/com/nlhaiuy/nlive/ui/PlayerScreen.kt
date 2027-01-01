@@ -24,7 +24,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
@@ -132,6 +132,7 @@ fun PlayerScreen(
     var customSleep by remember { mutableStateOf(false) }
     var unfollowing by remember { mutableStateOf(false) }
     val follow = { if (ui.followed) unfollowing = true else actions.follow() }
+    var logOpen by remember { mutableStateOf(false) }
     var picked by remember { mutableStateOf<Danmaku?>(null) } // 长按选中的弹幕
     val tabs = rememberPagerState { 3 }
     val scope = rememberCoroutineScope()
@@ -183,6 +184,23 @@ fun PlayerScreen(
             else -> Modifier.fillMaxSize().safeDrawingPadding()
         }
     ) {
+        if (!ui.full && !ui.inPip) {
+            TopBar(ui, actions.back, follow) {
+                RoomMenu(
+                    ui.platform, ui.roomId, { videoView }, { logOpen = true },
+                    tint = MaterialTheme.colorScheme.onSurface
+                )
+            }
+            // 画面放在屏幕上部偏中的位置；竖画面本身高，不再下移
+            Box(Modifier.fillMaxWidth().height(if (ui.tall) 28.dp else 72.dp).padding(horizontal = 16.dp)) {
+                Text(
+                    ui.meta?.title.orEmpty(),
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = if (ui.tall) 1 else 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
         Box(
             (if (ui.full || ui.inPip) Modifier.fillMaxSize()
             // 竖的画面给高一些，同时给聊天留出位置
@@ -242,40 +260,37 @@ fun PlayerScreen(
                                 modifier = Modifier.align(Alignment.CenterStart).padding(16.dp)
                             ) { Icon(Icons.Filled.Lock, contentDescription = "解锁") }
                         } else {
-                            Row(
+                            if (ui.full) Row(
                                 Modifier.align(Alignment.TopStart).fillMaxWidth()
                                     .background(Brush.verticalGradient(listOf(Color(0xA6000000), Color.Transparent))),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                IconButton(onClick = if (ui.full) actions.fullscreen else actions.back) {
+                                IconButton(onClick = actions.fullscreen) {
                                     Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回", tint = Color.White)
                                 }
                                 Text(
-                                    if (ui.full) ui.meta?.let { "${it.title} · ${it.anchor}" }.orEmpty() else "",
+                                    ui.meta?.let { "${it.title} · ${it.anchor}" }.orEmpty(),
                                     color = Color.White,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f)
                                 )
-                                if (ui.full) {
-                                    TextButton(onClick = { switching = true; controls = false }) {
-                                        Text("换台", color = Color.White)
-                                    }
-                                    IconButton(onClick = follow) {
-                                        Icon(
-                                            if (ui.followed) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                                            "关注",
-                                            tint = Color.White
-                                        )
-                                    }
-                                    VideoMenu(
-                                        if (ui.sleepMinutes == 0) "定时" else "剩${ui.sleepLeft}分",
-                                        sleepChoices, ::sleepLabel, ::sleep
-                                    ) { menuOpen = it }
+                                TextButton(onClick = { switching = true; controls = false }) {
+                                    Text("换台", color = Color.White)
                                 }
-                                RoomMenu(ui.platform, ui.roomId, player, { videoView }) { menuOpen = it }
-                                // 竖屏时下方工具栏已经有设置按钮
-                                if (ui.full) IconButton(onClick = { panel = true; controls = false }) {
+                                IconButton(onClick = follow) {
+                                    Icon(
+                                        if (ui.followed) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                                        "关注",
+                                        tint = Color.White
+                                    )
+                                }
+                                VideoMenu(
+                                    if (ui.sleepMinutes == 0) "定时" else "剩${ui.sleepLeft}分",
+                                    sleepChoices, ::sleepLabel, ::sleep
+                                ) { menuOpen = it }
+                                RoomMenu(ui.platform, ui.roomId, { videoView }, { logOpen = true }) { menuOpen = it }
+                                IconButton(onClick = { panel = true; controls = false }) {
                                     Icon(Icons.Filled.Settings, "设置", tint = Color.White)
                                 }
                             }
@@ -304,7 +319,7 @@ fun PlayerScreen(
                                     Text(if (ui.danmakuOn) "弹 开" else "弹 关", color = Color.White)
                                 }
                                 Spacer(Modifier.weight(1f))
-                                ui.info?.let { info ->
+                                if (ui.full) ui.info?.let { info ->
                                     VideoMenu(
                                         info.qualities.firstOrNull { it.id == info.current }?.name ?: "清晰度",
                                         info.qualities, { it.name }, { actions.quality(it.id) }
@@ -316,13 +331,26 @@ fun PlayerScreen(
                                         { player.select(it) }
                                     ) { menuOpen = it }
                                 }
-                                VideoButton(
-                                    if (ui.full) R.drawable.ic_fullscreen_exit else R.drawable.ic_fullscreen,
-                                    "全屏",
-                                    actions.fullscreen
-                                )
+                                if (ui.full) VideoButton(R.drawable.ic_fullscreen_exit, "全屏", actions.fullscreen)
                             }
                         }
+                    }
+                }
+
+                if (!ui.full) Row(
+                    Modifier.align(Alignment.BottomEnd).padding(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    val round = Modifier.size(40.dp).background(Color(0x80000000), CircleShape)
+                    if (ui.platform.hasDanmaku) IconButton(onClick = actions.danmaku, modifier = round) {
+                        Text(
+                            "弹",
+                            color = if (ui.danmakuOn) MaterialTheme.colorScheme.inversePrimary else Color.Gray,
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                    }
+                    IconButton(onClick = actions.fullscreen, modifier = round) {
+                        Icon(painterResource(R.drawable.ic_fullscreen), "全屏", tint = Color.White)
                     }
                 }
 
@@ -354,23 +382,31 @@ fun PlayerScreen(
         }
 
         if (!ui.full && !ui.inPip) {
-            AnchorBar(ui, follow)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                // 自带的标签栏每格太宽，和右边的按钮放一排时文字会被挤掉
-                Row(Modifier.weight(1f).padding(start = 6.dp)) {
+            // 左右滑动切换三栏
+            HorizontalPager(tabs, Modifier.weight(1f).fillMaxWidth()) { page ->
+                when (page) {
+                    0 -> ChatList(
+                        chat,
+                        if (ui.platform.hasDanmaku) "还没有弹幕" else "${ui.platform.name}暂不支持弹幕",
+                        ui.chatSize,
+                        onLongPress = { picked = it }
+                    )
+                    1 -> ChatList(superChats, "暂无醒目留言", ui.chatSize, onLongPress = { picked = it })
+                    else -> LiveFollows(follows, actions.open)
+                }
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("聊天", "留言", "关注").forEachIndexed { index, title ->
                         PageTab(title, tabs.currentPage == index) { scope.launch { tabs.animateScrollToPage(index) } }
                     }
                 }
-                val small = Modifier.size(40.dp)
-                if (ui.platform.hasDanmaku) FilledIconToggleButton(
-                    checked = ui.danmakuOn,
-                    onCheckedChange = { actions.danmaku() },
-                    modifier = Modifier.size(36.dp)
-                ) { Text("弹") }
                 var sleepOpen by remember { mutableStateOf(false) }
                 Box {
-                    IconButton(onClick = { sleepOpen = true }, modifier = small) {
+                    IconButton(onClick = { sleepOpen = true }) {
                         BadgedBox(badge = { if (ui.sleepMinutes > 0) Badge { Text("${ui.sleepLeft}") } }) {
                             Icon(painterResource(R.drawable.ic_timer), "定时关闭")
                         }
@@ -387,25 +423,13 @@ fun PlayerScreen(
                         }
                     }
                 }
-                IconButton(onClick = actions.pip, modifier = small) { Icon(painterResource(R.drawable.ic_pip), "小窗") }
-                IconButton(onClick = { panel = true }, modifier = small) { Icon(Icons.Filled.Settings, "设置") }
-            }
-            HorizontalDivider()
-            // 左右滑动切换三栏
-            HorizontalPager(tabs, Modifier.weight(1f).fillMaxWidth()) { page ->
-                when (page) {
-                    0 -> ChatList(
-                        chat,
-                        if (ui.platform.hasDanmaku) "还没有弹幕" else "${ui.platform.name}暂不支持弹幕",
-                        ui.chatSize,
-                        onLongPress = { picked = it }
-                    )
-                    1 -> ChatList(superChats, "暂无醒目留言", ui.chatSize, onLongPress = { picked = it })
-                    else -> LiveFollows(follows, actions.open)
-                }
+                IconButton(onClick = actions.pip) { Icon(painterResource(R.drawable.ic_pip), "小窗") }
+                IconButton(onClick = { panel = true }) { Icon(Icons.Filled.Settings, "清晰度和弹幕设置") }
             }
         }
     }
+
+    if (logOpen) LogDialog { logOpen = false }
 
     picked?.let { message ->
         val word = rememberTextFieldState(message.text)
@@ -480,25 +504,18 @@ fun PlayerScreen(
 
 @Composable
 private fun PageTab(title: String, selected: Boolean, onClick: () -> Unit) {
-    val color = MaterialTheme.colorScheme.primary
-    Column(
-        Modifier.selectable(selected, onClick = onClick, role = Role.Tab).width(IntrinsicSize.Max)
-            .padding(horizontal = 10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text(
-            title,
-            style = MaterialTheme.typography.titleSmall,
-            color = if (selected) color else MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            softWrap = false,
-            modifier = Modifier.padding(top = 12.dp, bottom = 9.dp)
-        )
-        Box(
-            Modifier.fillMaxWidth().height(3.dp)
-                .background(if (selected) color else Color.Transparent, RoundedCornerShape(2.dp))
-        )
-    }
+    val colors = MaterialTheme.colorScheme
+    Text(
+        title,
+        style = MaterialTheme.typography.labelLarge,
+        color = if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant,
+        maxLines = 1,
+        softWrap = false,
+        modifier = Modifier.clip(CircleShape)
+            .background(if (selected) colors.secondaryContainer else colors.surfaceContainer)
+            .selectable(selected, onClick = onClick, role = Role.Tab)
+            .padding(horizontal = 14.dp, vertical = 10.dp)
+    )
 }
 
 @Composable
@@ -531,40 +548,33 @@ private fun liveFor(startedAt: Long): String? {
 }
 
 @Composable
-private fun AnchorBar(ui: PlayerUi, onFollow: () -> Unit) {
-    Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 4.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Avatar(ui.meta ?: Room(ui.roomId, "", "", false), 40.dp)
-            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                Text(
-                    ui.meta?.anchor?.ifEmpty { ui.roomId } ?: ui.roomId,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    listOfNotNull(
-                        ui.platform.name,
-                        ui.meta?.viewers?.ifEmpty { null }?.let { "人气 $it" },
-                        liveFor(ui.meta?.startedAt ?: 0)
-                    ).joinToString(" · "),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            FilledTonalButton(onClick = onFollow) { Text(if (ui.followed) "已关注" else "关注") }
-        }
-        ui.meta?.title?.ifEmpty { null }?.let {
+private fun TopBar(ui: PlayerUi, onBack: () -> Unit, onFollow: () -> Unit, menu: @Composable () -> Unit) {
+    Row(Modifier.fillMaxWidth().height(60.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") }
+        Avatar(ui.meta ?: Room(ui.roomId, "", "", false), 40.dp)
+        Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
             Text(
-                it,
-                style = MaterialTheme.typography.bodyMedium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 8.dp)
+                ui.meta?.anchor?.ifEmpty { ui.roomId } ?: ui.roomId,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                listOfNotNull(
+                    ui.platform.name,
+                    ui.meta?.viewers?.ifEmpty { null }?.let { "人气 $it" },
+                    liveFor(ui.meta?.startedAt ?: 0)
+                ).joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
+        Button(onClick = onFollow, contentPadding = PaddingValues(horizontal = 16.dp)) {
+            Text(if (ui.followed) "已关注" else "关注")
+        }
+        menu()
     }
 }
 

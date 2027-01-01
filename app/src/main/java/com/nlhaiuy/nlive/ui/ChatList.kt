@@ -2,6 +2,8 @@ package com.nlhaiuy.nlive.ui
 
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -49,7 +51,7 @@ fun ChatList(
             Modifier.fillMaxSize(),
             state = state,
             reverseLayout = true,
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             items(items.asReversed(), key = { it.id }) { (_, item) ->
@@ -69,18 +71,25 @@ fun ChatList(
                     }
                 } else {
                     val name = MaterialTheme.colorScheme.primary
-                    Text(
-                        // 名字和内容分开颜色，快速滚动时好找
-                        buildAnnotatedString {
-                            if (item.user.isNotEmpty()) withStyle(SpanStyle(color = name)) { append("${item.user}：") }
-                            append(item.text)
-                        },
-                        fontSize = textSize.sp,
-                        lineHeight = (textSize * 1.4f).sp,
+                    // 每条一个气泡，和相邻消息分得开
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
                         // 状态提示（没有用户名）不响应长按
-                        modifier = if (item.user.isEmpty()) Modifier else Modifier.fillMaxWidth()
+                        modifier = if (item.user.isEmpty()) Modifier else Modifier.clip(RoundedCornerShape(14.dp))
                             .combinedClickable(onClick = {}, onLongClick = { onLongPress(item) })
-                    )
+                    ) {
+                        Text(
+                            // 名字和内容分开颜色，快速滚动时好找
+                            buildAnnotatedString {
+                                if (item.user.isNotEmpty()) withStyle(SpanStyle(color = name)) { append("${item.user}：") }
+                                append(item.text)
+                            },
+                            fontSize = textSize.sp,
+                            lineHeight = (textSize * 1.4f).sp,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        )
+                    }
                 }
             }
         }
