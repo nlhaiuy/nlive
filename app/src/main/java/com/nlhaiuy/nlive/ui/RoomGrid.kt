@@ -69,6 +69,18 @@ fun RoomGrid(
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
                     )
+                    if (card.room.viewers.isNotEmpty()) Surface(
+                        color = Color(0x99000000),
+                        contentColor = Color.White,
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.align(Alignment.TopEnd).padding(6.dp)
+                    ) {
+                        Text(
+                            "人气 ${card.room.viewers}",
+                            style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
                     if (card.label.isNotEmpty()) Surface(
                         color = if (card.room.isLive) MaterialTheme.colorScheme.primary else Color(0x99000000),
                         contentColor = if (card.room.isLive) MaterialTheme.colorScheme.onPrimary else Color.White,
@@ -83,7 +95,8 @@ fun RoomGrid(
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f).padding(start = 10.dp, top = 10.dp, bottom = 10.dp)) {
+                    Avatar(card.room, 32.dp, Modifier.padding(start = 8.dp))
+                    Column(Modifier.weight(1f).padding(start = 8.dp, top = 10.dp, bottom = 10.dp)) {
                         Text(
                             card.room.title.ifEmpty { card.room.anchor },
                             style = MaterialTheme.typography.titleSmall,

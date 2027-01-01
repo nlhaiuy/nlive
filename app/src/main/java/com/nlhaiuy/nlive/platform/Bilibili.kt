@@ -52,7 +52,12 @@ object Bilibili : LivePlatform {
         val cookie = "buvid3=${buvid()}"
         val query = signed("page=$page&page_size=30&platform=web&sort=online", cookie)
         get("/xlive/web-interface/v1/second/getListByArea?$query", cookie).optJSONArray("list").objects()
-            .map { Room(it.getString("roomid"), it.getString("uname"), it.getString("title"), true, image(it.optString("cover"))) }
+            .map {
+                Room(
+                    it.getString("roomid"), it.getString("uname"), it.getString("title"), true, image(it.optString("cover")),
+                    avatar = image(it.optString("face")), viewers = popularity(it.optString("online"))
+                )
+            }
     }
 
     override suspend fun search(keyword: String, page: Int): List<Room> = withContext(Dispatchers.IO) {
@@ -63,7 +68,10 @@ object Bilibili : LivePlatform {
         result?.optJSONArray("live_room").objects().map {
             val title = it.getString("title").replace(Regex("<[^>]*>"), "")
             val cover = it.optString("user_cover").ifEmpty { it.optString("cover") }
-            Room(it.getString("roomid"), it.getString("uname"), title, true, image(cover))
+            Room(
+                it.getString("roomid"), it.getString("uname"), title, true, image(cover),
+                avatar = image(it.optString("uface")), viewers = popularity(it.optString("online"))
+            )
         }
     }
 
@@ -83,19 +91,23 @@ object Bilibili : LivePlatform {
         get("/room/v3/area/getRoomList?platform=web&parent_area_id=$parent&area_id=$area&sort_type=online&page=$page&page_size=30")
             .optJSONArray("list").objects().map {
                 val cover = it.optString("user_cover").ifEmpty { it.optString("cover") }
-                Room(it.getString("roomid"), it.getString("uname"), it.getString("title"), true, image(cover))
+                Room(
+                    it.getString("roomid"), it.getString("uname"), it.getString("title"), true, image(cover),
+                    avatar = image(it.optString("face")), viewers = popularity(it.optString("online"))
+                )
             }
     }
 
     override suspend fun room(roomId: String): Room = withContext(Dispatchers.IO) {
         val init = get("/room/v1/Room/room_init?id=$roomId")
         val info = get("/room/v1/Room/get_info?room_id=${init.getLong("room_id")}")
-        val anchor = get("/live_user/v1/Master/info?uid=${init.getLong("uid")}")
-            .getJSONObject("info").getString("uname")
+        val master = get("/live_user/v1/Master/info?uid=${init.getLong("uid")}").getJSONObject("info")
         val live = init.getInt("live_status") == 1
         Room(
-            roomId, anchor, info.getString("title"), live, image(info.optString("user_cover")),
-            if (live) init.optLong("live_time") else 0
+            roomId, master.getString("uname"), info.getString("title"), live, image(info.optString("user_cover")),
+            if (live) init.optLong("live_time") else 0,
+            image(master.optString("face")),
+            if (live) popularity(info.optString("online")) else ""
         )
     }
 

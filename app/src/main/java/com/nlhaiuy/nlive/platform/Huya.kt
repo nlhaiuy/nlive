@@ -37,7 +37,10 @@ object Huya : LivePlatform {
             .getJSONObject("data").optJSONArray("datas").objects()
             .map {
                 val title = it.optString("introduction").ifEmpty { it.optString("roomName") }
-                Room(it.getString("profileRoom"), it.getString("nick"), title, true, it.optString("screenshot"))
+                Room(
+                    it.getString("profileRoom"), it.getString("nick"), title, true, it.optString("screenshot"),
+                    avatar = it.optString("avatar180"), viewers = popularity(it.optString("totalCount"))
+                )
             }
 
     override suspend fun recommend(page: Int): List<Room> = withContext(Dispatchers.IO) { list("&page=$page") }
@@ -68,7 +71,12 @@ object Huya : LivePlatform {
             )
         ).getJSONObject("response").getJSONObject("1").optJSONArray("docs").objects()
             .map {
-                Room(it.getString("room_id"), it.getString("game_nick"), "", it.optBoolean("gameLiveOn"), it.optString("game_avatarUrl180"))
+                val avatar = it.optString("game_avatarUrl180")
+                // 搜索结果没有直播截图，封面用头像顶上
+                Room(
+                    it.getString("room_id"), it.getString("game_nick"), it.optString("live_intro"),
+                    it.optBoolean("gameLiveOn"), avatar, avatar = avatar
+                )
             }
     }
 
@@ -80,7 +88,11 @@ object Huya : LivePlatform {
             data.optJSONObject("liveData")?.optString("introduction").orEmpty(),
             data.optString("liveStatus") == "ON",
             data.optJSONObject("liveData")?.optString("screenshot").orEmpty(),
-            data.optJSONObject("liveData")?.optLong("startTime") ?: 0
+            data.optJSONObject("liveData")?.optLong("startTime") ?: 0,
+            data.optJSONObject("profileInfo")?.optString("avatar180").orEmpty(),
+            if (data.optString("liveStatus") == "ON") {
+                popularity(data.optJSONObject("liveData")?.optString("userCount").orEmpty())
+            } else ""
         )
     }
 

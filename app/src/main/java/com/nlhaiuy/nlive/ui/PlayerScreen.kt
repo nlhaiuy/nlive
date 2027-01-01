@@ -47,14 +47,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.Player
 import androidx.media3.ui.PlayerView
-import coil3.compose.AsyncImage
 import com.nlhaiuy.nlive.R
 import com.nlhaiuy.nlive.danmaku.DanmakuView
 import com.nlhaiuy.nlive.data.DanmakuConfig
@@ -493,13 +491,7 @@ private fun liveFor(startedAt: Long): String? {
 @Composable
 private fun AnchorBar(ui: PlayerUi, actions: PlayerActions) {
     Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        AsyncImage(
-            model = ui.meta?.cover?.ifEmpty { null },
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.size(44.dp).clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceVariant)
-        )
+        Avatar(ui.meta ?: Room(ui.roomId, "", "", false), 44.dp)
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Text(
                 ui.meta?.anchor?.ifEmpty { ui.roomId } ?: ui.roomId,
@@ -508,7 +500,10 @@ private fun AnchorBar(ui: PlayerUi, actions: PlayerActions) {
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                listOfNotNull(liveFor(ui.meta?.startedAt ?: 0), ui.meta?.title?.ifEmpty { null }, ui.platform.name)
+                listOfNotNull(
+                    ui.meta?.viewers?.ifEmpty { null }?.let { "人气 $it" },
+                    liveFor(ui.meta?.startedAt ?: 0), ui.meta?.title?.ifEmpty { null }, ui.platform.name
+                )
                     .joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -536,6 +531,7 @@ private fun LiveFollows(follows: List<String>, onOpen: (LivePlatform, String) ->
                 val (platform, id) = parseEntry(entry) ?: return@items
                 val room = rooms.getValue(entry)
                 ListItem(
+                    leadingContent = { Avatar(room, 40.dp) },
                     content = { Text("${platform.name} · ${room.anchor.ifEmpty { id }}") },
                     supportingContent = { Text(room.title, maxLines = 1) },
                     modifier = Modifier.clickable { onOpen(platform, id) }

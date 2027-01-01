@@ -38,8 +38,14 @@ object Douyin : LivePlatform {
 
     private fun get(url: String) = fetch(url, mapOf("Referer" to "$WEB/", "Cookie" to cookie))
 
-    private fun cover(json: JSONObject) =
-        json.optJSONObject("cover")?.optJSONArray("url_list")?.optString(0).orEmpty()
+    private fun image(json: JSONObject?, name: String) =
+        json?.optJSONObject(name)?.optJSONArray("url_list")?.optString(0).orEmpty()
+
+    private fun cover(json: JSONObject) = image(json, "cover")
+
+    private fun viewers(room: JSONObject) =
+        room.optJSONObject("stats")?.optString("user_count_str").orEmpty()
+            .ifEmpty { room.optString("user_count_str") }
 
     override suspend fun recommend(page: Int): List<Room> = withContext(Dispatchers.IO) {
         val url = "$WEB/webcast/feed/?aid=6383&app_name=douyin_web&need_map=1&is_draw=1" +
@@ -50,7 +56,10 @@ object Douyin : LivePlatform {
             val owner = data.optJSONObject("owner") ?: return@mapNotNull null
             val id = owner.optString("web_rid")
             if (id.isEmpty()) null
-            else Room(id, owner.optString("nickname"), data.optString("title"), true, cover(data))
+            else Room(
+                id, owner.optString("nickname"), data.optString("title"), true, cover(data),
+                avatar = image(owner, "avatar_thumb"), viewers = viewers(data)
+            )
         }
     }
 
@@ -77,8 +86,12 @@ object Douyin : LivePlatform {
 
     private fun toRoom(roomId: String, info: JSONObject): Room {
         val room = info.getJSONObject("room")
-        val anchor = info.optJSONObject("anchor")?.optString("nickname").orEmpty()
-        return Room(roomId, anchor, room.optString("title"), room.optInt("status") == 2, cover(room))
+        val anchor = info.optJSONObject("anchor")
+        val live = room.optInt("status") == 2
+        return Room(
+            roomId, anchor?.optString("nickname").orEmpty(), room.optString("title"), live, cover(room),
+            avatar = image(anchor, "avatar_thumb"), viewers = if (live) viewers(room) else ""
+        )
     }
 
     override suspend fun room(roomId: String): Room = withContext(Dispatchers.IO) {
