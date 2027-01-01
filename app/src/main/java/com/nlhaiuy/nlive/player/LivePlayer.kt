@@ -134,6 +134,11 @@ class LivePlayer(context: Context, private val onGiveUp: () -> Unit) {
         if (!held) {
             exo.prepare()
             exo.playWhenReady = playWhenReady
+            // 缓冲中换线时状态没有变化，不会触发回调，这里要重新计时，否则新线路连不上就一直转圈
+            if (exo.playbackState == Player.STATE_BUFFERING) {
+                handler.removeCallbacks(stalled)
+                handler.postDelayed(stalled, STALL)
+            }
         }
         onLine(index)
     }
