@@ -103,6 +103,9 @@ def open_room():
     sh(f"am start -n {PKG}/.MainActivity -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT '{LINK}'")
     time.sleep(25)
 
+sh("settings put global hide_error_dialogs 1")
+tap(r'text="Close app"')
+time.sleep(20)
 sh(f"am force-stop {PKG}")
 adb("uninstall", PKG)
 print(adb("install", "-g", APK).strip())
