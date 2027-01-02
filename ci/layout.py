@@ -3,20 +3,25 @@ exec(open("ci/background.py").read().split('def flag(step)')[0].replace("APK, LI
 
 sh("wm density 480")
 sh("settings put secure immersive_mode_confirmations confirmed")
-for i, link in enumerate(["https://www.douyu.com/9999", "https://live.bilibili.com/21144080"]):
-    LINK = link
-    open_room()
-    if i == 0: open_room()
-    time.sleep(6)
-    picture(f"hidden{i}")
-    sh("input tap 300 750")
-    time.sleep(0.5)
-    picture(f"portrait{i}")
-    time.sleep(6)
-    print("BG full:", tap(r'content-desc="全屏"'))
-    time.sleep(3)
-    sh("input tap 500 500")
-    time.sleep(0.5)
-    picture(f"full{i}")
-    sh("input keyevent KEYCODE_BACK")
-    time.sleep(3)
+def big(step):
+    raw = subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True).stdout
+    image = Image.open(io.BytesIO(raw)).convert("RGB")
+    image.thumbnail((900, 900))
+    out = io.BytesIO()
+    image.save(out, "JPEG", quality=75)
+    print(f"IMG:{step}:" + base64.b64encode(out.getvalue()).decode(), flush=True)
+
+LINK = "https://live.bilibili.com/21144080"
+open_room()
+open_room()
+time.sleep(8)
+big("hidden")
+sh("input tap 400 750")
+time.sleep(1.2)
+big("shown")
+time.sleep(8)
+sh("input tap 994 1057")
+time.sleep(5)
+sh("input tap 500 500")
+time.sleep(1.2)
+big("full")
