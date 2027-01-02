@@ -28,11 +28,10 @@ private const val OP_AUTH_REPLY = 8
 /** 游客身份连接弹幕服务器。连接中断时抛出异常，由调用方重试。 */
 internal fun bilibiliDanmaku(roomId: String): Flow<Danmaku> = callbackFlow {
     val room = Bilibili.get("/room/v1/Room/room_init?id=$roomId").getLong("room_id")
-    val buvid = Bilibili.get("https://api.bilibili.com/x/frontend/finger/spi").getString("b_3")
-    val cookie = "buvid3=$buvid"
+    val buvid = Bilibili.buvid()
 
-    val query = Bilibili.signed("id=$room&type=0&web_location=444.8", cookie)
-    val info = Bilibili.get("/xlive/web-room/v1/index/getDanmuInfo?$query", cookie)
+    val query = Bilibili.signed("id=$room&type=0&web_location=444.8")
+    val info = Bilibili.get("/xlive/web-room/v1/index/getDanmuInfo?$query")
     val host = info.getJSONArray("host_list").getJSONObject(0)
 
     val request = Request.Builder()

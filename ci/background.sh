@@ -1,1 +1,1 @@
-python3 ci/lists.py "$PWD/new.apk"
+python3 ci/bili.py "$PWD/new.apk"
