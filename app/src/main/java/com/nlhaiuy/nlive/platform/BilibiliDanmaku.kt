@@ -96,7 +96,7 @@ private fun parse(data: ByteArray, emit: (Danmaku) -> Unit) {
 
         if (op == OP_AUTH_REPLY) {
             check(JSONObject(String(body)).optInt("code", -1) == 0) { "弹幕认证失败" }
-            emit(Danmaku("", "弹幕已连接"))
+            emit(DANMAKU_CONNECTED)
         } else if (op == OP_MESSAGE) {
             if (version == 2) {
                 parse(InflaterInputStream(body.inputStream()).use { it.readBytes() }, emit)

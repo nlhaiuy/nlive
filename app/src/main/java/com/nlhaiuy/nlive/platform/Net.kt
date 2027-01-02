@@ -70,7 +70,7 @@ internal fun socketFlow(
     val socket = http.newWebSocket(request, object : WebSocketListener() {
         override fun onOpen(webSocket: WebSocket, response: Response) {
             hello.forEach { webSocket.send(it) }
-            val _ = trySend(Danmaku("", "弹幕已连接"))
+            val _ = trySend(DANMAKU_CONNECTED)
         }
 
         override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
