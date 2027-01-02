@@ -10,6 +10,7 @@ def flag(step):
 
 LINK = "https://www.douyu.com/288016"
 open_room()
+open_room()
 for i in range(4):
     flag(f"288016 #{i}")
     picture(f"room{i}")
