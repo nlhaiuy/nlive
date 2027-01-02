@@ -129,16 +129,39 @@ object Bilibili : LivePlatform {
     }
 
     override suspend fun room(roomId: String): Room = withContext(Dispatchers.IO) {
-        // 一个请求拿全房间和主播信息，短号也能直接查
-        val data = get("/xlive/web-room/v1/index/getInfoByRoom?${signed("room_id=$roomId")}")
+        try {
+            quickRoom(roomId)
+        } catch (e: Exception) {
+            // 单请求的接口偶尔被风控（-352），退回分三次查
+            plainRoom(roomId)
+        }
+    }
+
+    /** 一个请求拿全房间和主播信息，短号也能直接查。 */
+    private fun quickRoom(roomId: String): Room {
+        val data = get("/xlive/web-room/v1/index/getH5InfoByRoom?room_id=$roomId")
         val info = data.getJSONObject("room_info")
         val anchor = data.getJSONObject("anchor_info").getJSONObject("base_info")
         val live = info.optInt("live_status") == 1
-        Room(
+        return Room(
             roomId, anchor.getString("uname"), info.getString("title"), live,
             if (live) liveCover(info, "keyframe") else image(info.optString("cover")),
             if (live) info.optLong("live_start_time") else 0,
             image(anchor.optString("face")),
+            if (live) popularity(info.optString("online")) else ""
+        )
+    }
+
+    private fun plainRoom(roomId: String): Room {
+        val init = get("/room/v1/Room/room_init?id=$roomId")
+        val info = get("/room/v1/Room/get_info?room_id=${init.getLong("room_id")}")
+        val master = get("/live_user/v1/Master/info?uid=${init.getLong("uid")}").getJSONObject("info")
+        val live = init.getInt("live_status") == 1
+        return Room(
+            roomId, master.getString("uname"), info.getString("title"), live,
+            if (live) liveCover(info, "keyframe") else image(info.optString("user_cover")),
+            if (live) init.optLong("live_time") else 0,
+            image(master.optString("face")),
             if (live) popularity(info.optString("online")) else ""
         )
     }
