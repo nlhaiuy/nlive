@@ -143,10 +143,16 @@ fun PlayerScreen(
         if (minutes == CUSTOM) customSleep = true else actions.sleep(minutes)
     }
 
+    var buffering by remember { mutableStateOf(false) }
     DisposableEffect(player) {
+        buffering = player.exo.playbackState == Player.STATE_BUFFERING
         val listener = object : Player.Listener {
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
                 paused = !playWhenReady
+            }
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                buffering = playbackState == Player.STATE_BUFFERING
             }
         }
         player.exo.addListener(listener)
@@ -249,7 +255,7 @@ fun PlayerScreen(
                 // 锁定时盖住手势层，只响应单击
                 if (locked) Box(Modifier.fillMaxSize().clickable { controls = !controls })
 
-                if (ui.message == "加载中…") LoadingIndicator(Modifier.align(Alignment.Center))
+                if (ui.message == "加载中…" || ui.info != null && buffering) LoadingIndicator(Modifier.align(Alignment.Center))
                 else if (ui.info == null) Column(
                     Modifier.align(Alignment.Center),
                     horizontalAlignment = Alignment.CenterHorizontally
