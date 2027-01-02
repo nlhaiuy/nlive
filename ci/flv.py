@@ -59,6 +59,15 @@ def capture(label, url, seconds, out):
         gaps = collections.Counter(b - a for a, b in zip(dup, dup[1:]))
         lines.append(f"{label} frames={len(raw)} same_ts={len(dup)} of_which_identical_bytes={same} identical_neighbours_total={anyrep} spacing={dict(gaps.most_common(5))}")
         lines.append(f"{label} dup sizes (prev,this): {[(len(raw[i-1][1]), len(raw[i][1])) for i in dup[:10]]} head: {[(raw[i-1][1][:6].hex(), raw[i][1][:6].hex()) for i in dup[:4]]}")
+        def pure_fill(b):
+            bits = "".join(f"{x:08b}" for x in b)
+            if bits[:3] != "110": return False
+            n = int(bits[3:7], 2); at = 7
+            if n == 15: n += int(bits[7:15], 2) - 1; at = 15
+            at += 8 * n
+            return bits[at:at+3] == "111" and len(bits) - at - 3 < 8
+        fill = [i for i in range(len(raw)) if pure_fill(raw[i][1])]
+        lines.append(f"{label} pure_fill_frames={len(fill)} all_are_the_same_ts_ones={[i+1 for i in fill] == dup} audio_minus_fill={(len(raw)-len(fill)-1)*frame:.3f}s ts_span={(raw[-1][0]-raw[0][0])/1000:.3f}s payload_start={raw[fill[0]][1][:40].hex() if fill else None}")
         out.extend(lines)
     except Exception as e:
         out.append(f"{label}: failed {type(e).__name__} {e}")
