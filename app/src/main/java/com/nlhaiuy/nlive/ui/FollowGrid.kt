@@ -48,12 +48,10 @@ fun HistoryGrid(
     RoomGrid(
         cards = history.map { (entry, item) ->
             val now = status.rooms[entry]
-            val label = parseEntry(entry)?.first?.name.orEmpty() + when {
-                now == null || now.isLive -> ""
-                else -> " · 未开播"
-            }
+            val label = parseEntry(entry)?.first?.name.orEmpty()
+            val state = if (now == null || now.isLive) "" else "未开播"
             // 在播时显示现在的封面和标题，下播后仍是看过时的样子
-            Card(entry, if (now?.isLive == true) now else item, label)
+            Card(entry, if (now?.isLive == true) now else item.copy(viewers = ""), label, status = state)
         },
         onOpen = { card -> parseEntry(card.key)?.let { onOpen(it.first, card.room.id) } },
         onMore = { onRemove(it.key) },
@@ -143,10 +141,14 @@ fun FollowGrid(
         val (platform, id) = parseEntry(entry) ?: return@mapNotNull null
         val room = rooms[entry]
         if ((room?.isLive == true) == offline) return@mapNotNull null
-        val state = if (room == null) " · 查询失败" else ""
-        Card(entry, room ?: cached[entry] ?: Room(id, id, "", false), platform.name + state)
+        val state = when {
+            room == null -> "查询失败"
+            room.isLive -> ""
+            else -> "未开播"
+        }
+        Card(entry, room ?: cached[entry] ?: Room(id, id, "", false), platform.name, status = state)
     }.filter { card ->
-        query.isBlank() || listOf(card.room.anchor, card.room.title, card.key, card.label)
+        query.isBlank() || listOf(card.room.anchor, card.room.title, card.key, card.label, card.status)
             .any { it.contains(query.trim(), ignoreCase = true) }
     }
 

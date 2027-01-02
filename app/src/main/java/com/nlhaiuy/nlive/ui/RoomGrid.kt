@@ -2,6 +2,8 @@
 
 package com.nlhaiuy.nlive.ui
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.filled.Favorite
 import com.nlhaiuy.nlive.R
@@ -32,7 +34,7 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.nlhaiuy.nlive.platform.Room
 
-data class Card(val key: String, val room: Room, val label: String, val followed: Boolean = false)
+data class Card(val key: String, val room: Room, val label: String, val followed: Boolean = false, val status: String = "")
 
 /** 封面卡片网格。传入 onMore 时标题旁显示操作按钮，长按卡片同样触发。 */
 @Composable
@@ -73,15 +75,27 @@ fun RoomGrid(
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
                     )
-                    if (card.room.viewers.isNotEmpty()) CoverTag(Modifier.align(Alignment.TopEnd)) {
-                        Icon(painterResource(R.drawable.ic_hot), "人气", Modifier.padding(end = 3.dp).size(12.dp))
-                        Text(card.room.viewers, style = MaterialTheme.typography.labelSmall)
-                    }
-                    if (card.followed) CoverTag(Modifier.align(Alignment.TopStart)) {
-                        Icon(Icons.Filled.Favorite, "已关注", Modifier.size(12.dp))
-                    }
-                    if (card.label.isNotEmpty()) CoverTag(Modifier.align(Alignment.BottomStart)) {
-                        Text(card.label, style = MaterialTheme.typography.labelSmall)
+                    if (card.followed) Icon(
+                        Icons.Filled.Favorite, "已关注",
+                        Modifier.align(Alignment.TopStart).padding(8.dp).size(16.dp),
+                        tint = Color.White
+                    )
+                    // 底部一条渐变，图标和字直接压在上面
+                    Row(
+                        Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                            .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xA6000000))))
+                            .padding(start = 8.dp, end = 8.dp, top = 14.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        CompositionLocalProvider(LocalContentColor provides Color.White) {
+                            if (card.room.viewers.isNotEmpty()) {
+                                Icon(painterResource(R.drawable.ic_hot), "人气", Modifier.padding(end = 3.dp).size(12.dp))
+                                Text(card.room.viewers, style = MaterialTheme.typography.labelSmall)
+                            }
+                            if (card.status.isNotEmpty()) Text(card.status, style = MaterialTheme.typography.labelSmall)
+                            Spacer(Modifier.weight(1f))
+                            Text(card.label, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                        }
                     }
                 }
                 // 头像占标题和主播名两行
@@ -110,8 +124,8 @@ fun RoomGrid(
                             if (onMore != null) Icon(
                                 moreIcon,
                                 contentDescription = "操作",
-                                modifier = Modifier.clickable { onMore(card) }.padding(horizontal = 4.dp).size(18.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                modifier = Modifier.clickable { onMore(card) }.padding(horizontal = 4.dp).size(16.dp),
+                                tint = MaterialTheme.colorScheme.outline
                             )
                         }
                     }
@@ -123,22 +137,5 @@ fun RoomGrid(
             if (onLoadMore != null) LaunchedEffect(cards.size) { onLoadMore() }
             Box(Modifier.fillMaxWidth().height(56.dp), contentAlignment = Alignment.Center) { LoadingIndicator() }
         }
-    }
-}
-
-/** 封面上的小标签。 */
-@Composable
-private fun CoverTag(modifier: Modifier, content: @Composable RowScope.() -> Unit) {
-    Surface(
-        color = VideoScrim,
-        contentColor = Color.White,
-        shape = RoundedCornerShape(8.dp),
-        modifier = modifier.padding(6.dp)
-    ) {
-        Row(
-            Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            content = content
-        )
     }
 }
