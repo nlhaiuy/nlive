@@ -34,7 +34,7 @@ class PlayStats(
 @OptIn(UnstableApi::class)
 class LivePlayer(context: Context, private val onGiveUp: () -> Unit) {
     private val http = DefaultHttpDataSource.Factory()
-    val exo = ExoPlayer.Builder(context)
+    val exo = ExoPlayer.Builder(context, LiveRenderers(context))
         .setMediaSourceFactory(DefaultMediaSourceFactory(context).setDataSourceFactory(http))
         // 来电和其他应用出声时让出音频；拔掉耳机时暂停，避免突然外放
         .setAudioAttributes(
