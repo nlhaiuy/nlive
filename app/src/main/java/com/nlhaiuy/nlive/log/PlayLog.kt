@@ -1,6 +1,7 @@
 package com.nlhaiuy.nlive.log
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.os.Build
 import java.io.File
 import java.text.SimpleDateFormat
@@ -13,6 +14,17 @@ object PlayLog {
     private const val LIMIT = 300_000L // 超过后只留后一半
 
     private var file: File? = null
+    private var prefs: SharedPreferences? = null
+
+    /** 日志总开关，关掉后什么都不记。 */
+    @Volatile
+    var enabled = true
+        private set
+
+    fun switch(on: Boolean) {
+        enabled = on
+        prefs?.edit()?.putBoolean("log_on", on)?.apply()
+    }
     private val writer = Executors.newSingleThreadExecutor()
     private val url = Regex("""\b(?:https?|wss?)://([^/\s?]+)\S*""")
 
@@ -20,12 +32,14 @@ object PlayLog {
         if (file != null) return
         val target = File(context.filesDir, "play.log")
         file = target
+        prefs = context.getSharedPreferences("live", Context.MODE_PRIVATE)
+        enabled = prefs?.getBoolean("log_on", true) ?: true
         val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName
         add("—— 启动 nlive $version，${Build.MANUFACTURER} ${Build.MODEL}，安卓 ${Build.VERSION.RELEASE} ——")
         // 闪退也记下来
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
-            runCatching { target.appendText(line("闪退：" + error.stackTraceToString().take(4000))) }
+            if (enabled) runCatching { target.appendText(line("闪退：" + error.stackTraceToString().take(4000))) }
             previous?.uncaughtException(thread, error)
         }
     }
@@ -38,6 +52,7 @@ object PlayLog {
 
     fun add(message: String) {
         val target = file ?: return
+        if (!enabled) return
         val text = line(message)
         writer.execute {
             runCatching {

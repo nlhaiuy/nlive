@@ -1,6 +1,5 @@
 package com.nlhaiuy.nlive.ui
 
-import android.content.Context
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
@@ -28,8 +27,7 @@ fun LogDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
     var lines by remember { mutableStateOf(PlayLog.read()) }
     var onlyProblems by remember { mutableStateOf(false) }
-    val prefs = remember { context.getSharedPreferences("live", Context.MODE_PRIVATE) }
-    var detail by remember { mutableStateOf(prefs.getBoolean("detail_log", true)) }
+    var logging by remember { mutableStateOf(PlayLog.enabled) }
     val shown = if (onlyProblems) lines.filter { line -> problems.any { it in line } } else lines
     val list = rememberLazyListState()
     LaunchedEffect(shown.size) { if (shown.isNotEmpty()) list.scrollToItem(shown.lastIndex) }
@@ -68,16 +66,16 @@ fun LogDialog(onDismiss: () -> Unit) {
                 }
                 Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                        Text("详细记录", style = MaterialTheme.typography.bodyMedium)
+                        Text("记录日志", style = MaterialTheme.typography.bodyMedium)
                         Text(
-                            "记下短暂停顿、实际播放进度和声音输出设备",
+                            "关掉后不再记录，已有内容保留",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    Switch(detail, {
-                        detail = it
-                        prefs.edit().putBoolean("detail_log", it).apply()
+                    Switch(logging, {
+                        logging = it
+                        PlayLog.switch(it)
                     })
                 }
                 Text(
