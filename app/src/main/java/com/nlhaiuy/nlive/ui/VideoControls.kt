@@ -103,6 +103,7 @@ fun <T> VideoMenu(
     options: List<T>,
     label: (T) -> String,
     onSelect: (T) -> Unit,
+    icon: Int? = null,
     onOpenChange: (Boolean) -> Unit
 ) {
     var open by remember { mutableStateOf(false) }
@@ -113,7 +114,8 @@ fun <T> VideoMenu(
     // 控制栏隐藏时菜单一起移除，这里同步状态
     DisposableEffect(Unit) { onDispose { onOpenChange(false) } }
     Box {
-        TextButton(onClick = { set(true) }) { Text("$text ▾", color = Color.White, maxLines = 1) }
+        if (icon != null) VideoButton(icon, text) { set(true) }
+        else TextButton(onClick = { set(true) }) { Text("$text ▾", color = Color.White, maxLines = 1) }
         DropdownMenu(expanded = open, onDismissRequest = { set(false) }) {
             options.forEach { option ->
                 DropdownMenuItem(

@@ -2,6 +2,11 @@
 
 package com.nlhaiuy.nlive.ui
 
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.nlhaiuy.nlive.player.PlayStats
 import androidx.compose.ui.platform.LocalConfiguration
@@ -143,10 +148,16 @@ fun PlayerScreen(
         if (minutes == CUSTOM) customSleep = true else actions.sleep(minutes)
     }
 
+    var buffering by remember { mutableStateOf(false) }
     DisposableEffect(player) {
+        buffering = player.exo.playbackState == Player.STATE_BUFFERING
         val listener = object : Player.Listener {
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
                 paused = !playWhenReady
+            }
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                buffering = playbackState == Player.STATE_BUFFERING
             }
         }
         player.exo.addListener(listener)
@@ -249,7 +260,7 @@ fun PlayerScreen(
                 // 锁定时盖住手势层，只响应单击
                 if (locked) Box(Modifier.fillMaxSize().clickable { controls = !controls })
 
-                if (ui.message == "加载中…") LoadingIndicator(Modifier.align(Alignment.Center))
+                if (ui.message == "加载中…" || ui.info != null && buffering) LoadingIndicator(Modifier.align(Alignment.Center))
                 else if (ui.info == null) Column(
                     Modifier.align(Alignment.Center),
                     horizontalAlignment = Alignment.CenterHorizontally
@@ -283,13 +294,22 @@ fun PlayerScreen(
                                 }
                                 val tools: @Composable RowScope.() -> Unit = {
                                     VideoText("换台") { switching = true; controls = false }
-                                    VideoText(if (ui.followed) "已关注" else "关注", follow)
+                                    IconButton(onClick = follow) {
+                                        Icon(
+                                            if (ui.followed) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                                            if (ui.followed) "已关注" else "关注",
+                                            tint = Color.White
+                                        )
+                                    }
                                     VideoMenu(
                                         if (ui.sleepMinutes == 0) "定时" else "剩${ui.sleepLeft}分",
-                                        sleepChoices(ui.sleepMinutes > 0), ::sleepLabel, ::sleep
+                                        sleepChoices(ui.sleepMinutes > 0), ::sleepLabel, ::sleep,
+                                        icon = R.drawable.ic_timer.takeIf { ui.sleepMinutes == 0 }
                                     ) { menuOpen = it }
-                                    VideoText("小窗", actions.pip)
-                                    VideoText("设置") { panel = true; controls = false }
+                                    VideoButton(R.drawable.ic_pip, "小窗", actions.pip)
+                                    IconButton(onClick = { panel = true; controls = false }) {
+                                        Icon(Icons.Filled.Settings, "设置", tint = Color.White)
+                                    }
                                     RoomMenu(
                                         ui.platform, ui.roomId, { videoView }, { logOpen = true }, { infoOpen = true }
                                     ) { menuOpen = it }
@@ -327,7 +347,11 @@ fun PlayerScreen(
                                 IconButton(onClick = actions.reload) {
                                     Icon(Icons.Filled.Refresh, "刷新", tint = Color.White)
                                 }
-                                if (ui.full && ui.platform.hasDanmaku) VideoText(if (ui.danmakuOn) "弹幕开" else "弹幕关", actions.danmaku)
+                                if (ui.full && ui.platform.hasDanmaku) VideoButton(
+                                    if (ui.danmakuOn) R.drawable.ic_danmaku else R.drawable.ic_danmaku_off,
+                                    if (ui.danmakuOn) "弹幕开" else "弹幕关",
+                                    actions.danmaku
+                                )
                                 Spacer(Modifier.weight(1f))
                                 if (ui.full) ui.info?.let { info ->
                                     VideoMenu(
@@ -352,15 +376,11 @@ fun PlayerScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     val round = Modifier.size(40.dp).background(Color(0x80000000), CircleShape)
-                    if (ui.platform.hasDanmaku) Box(
-                        Modifier.height(40.dp).clip(CircleShape).background(Color(0x80000000))
-                            .clickable(onClick = actions.danmaku).padding(horizontal = 12.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
+                    if (ui.platform.hasDanmaku) IconButton(onClick = actions.danmaku, modifier = round) {
+                        Icon(
+                            painterResource(if (ui.danmakuOn) R.drawable.ic_danmaku else R.drawable.ic_danmaku_off),
                             if (ui.danmakuOn) "弹幕开" else "弹幕关",
-                            color = if (ui.danmakuOn) Color.White else Color.Gray,
-                            style = MaterialTheme.typography.labelLarge
+                            tint = Color.White
                         )
                     }
                     IconButton(onClick = actions.fullscreen, modifier = round) {
@@ -439,7 +459,9 @@ fun PlayerScreen(
                 }
                 var sleepOpen by remember { mutableStateOf(false) }
                 Box {
-                    BarText(if (ui.sleepMinutes == 0) "定时" else "剩${ui.sleepLeft}分") { sleepOpen = true }
+                    BarButton(painterResource(R.drawable.ic_timer), if (ui.sleepMinutes == 0) "定时" else "剩${ui.sleepLeft}分") {
+                        sleepOpen = true
+                    }
                     DropdownMenu(expanded = sleepOpen, onDismissRequest = { sleepOpen = false }) {
                         sleepChoices(ui.sleepMinutes > 0).forEach {
                             DropdownMenuItem(
@@ -452,8 +474,8 @@ fun PlayerScreen(
                         }
                     }
                 }
-                BarText("小窗", actions.pip)
-                BarText("设置") { panel = true }
+                BarButton(painterResource(R.drawable.ic_pip), "小窗", actions.pip)
+                BarButton(rememberVectorPainter(Icons.Filled.Settings), "设置") { panel = true }
             }
         }
     }
@@ -547,10 +569,16 @@ private fun PageTab(title: String, selected: Boolean, onClick: () -> Unit) {
     )
 }
 
+/** 底部的工具按钮：图标下面带小字。 */
 @Composable
-private fun BarText(text: String, onClick: () -> Unit) {
-    TextButton(onClick = onClick, contentPadding = PaddingValues(horizontal = 8.dp)) {
-        Text(text, maxLines = 1, softWrap = false)
+private fun BarButton(icon: Painter, label: String, onClick: () -> Unit) {
+    Column(
+        Modifier.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = onClick)
+            .widthIn(min = 44.dp).padding(horizontal = 4.dp, vertical = 2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp))
+        Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
     }
 }
 
@@ -649,8 +677,7 @@ private fun liveFor(startedAt: Long): String? {
     }
     val minutes = (now - startedAt) / 60
     if (startedAt <= 0 || minutes < 0) return null
-    // 写短一些，主播名下面那行放得下
-    return if (minutes < 60) "已播${minutes}分" else "已播%d:%02d".format(minutes / 60, minutes % 60)
+    return if (minutes < 60) "${minutes}分" else "%d:%02d".format(minutes / 60, minutes % 60)
 }
 
 @Composable
@@ -665,23 +692,33 @@ private fun TopBar(ui: PlayerUi, onBack: () -> Unit, onFollow: () -> Unit, menu:
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            Text(
-                listOfNotNull(
-                    ui.platform.name,
-                    ui.meta?.viewers?.ifEmpty { null }?.let { "人气 $it" },
-                    liveFor(ui.meta?.startedAt ?: 0)
-                ).joinToString(" · "),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Detail(null, ui.platform.name)
+                ui.meta?.viewers?.ifEmpty { null }?.let { Detail(R.drawable.ic_hot to "人气", it) }
+                liveFor(ui.meta?.startedAt ?: 0)?.let { Detail(R.drawable.ic_clock to "已播", it) }
+            }
         }
-        Button(onClick = onFollow, contentPadding = PaddingValues(horizontal = 14.dp)) {
-            Text(if (ui.followed) "已关注" else "关注")
+        IconButton(onClick = onFollow) {
+            Icon(
+                if (ui.followed) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                if (ui.followed) "已关注" else "关注",
+                tint = if (ui.followed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+            )
         }
         menu()
     }
+}
+
+/** 主播名下面的一项：小图标加数值。 */
+@Composable
+private fun Detail(icon: Pair<Int, String>?, text: String) {
+    val color = MaterialTheme.colorScheme.onSurfaceVariant
+    if (icon != null) Icon(
+        painterResource(icon.first), icon.second,
+        modifier = Modifier.padding(start = 8.dp, end = 2.dp).size(13.dp),
+        tint = color
+    )
+    Text(text, style = MaterialTheme.typography.bodySmall, color = color, maxLines = 1, softWrap = false)
 }
 
 /** 正在直播的关注主播，点一下直接换台。 */
