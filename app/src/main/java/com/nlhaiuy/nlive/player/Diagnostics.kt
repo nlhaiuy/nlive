@@ -51,9 +51,7 @@ internal class Diagnostics(context: Context, private val exo: ExoPlayer, private
     var dropped = 0
         private set
 
-    // 详细记录：短暂停顿、实际播放进度、声音从哪里出
-    private val prefs = context.getSharedPreferences("live", Context.MODE_PRIVATE)
-    private val detail get() = prefs.getBoolean("detail_log", true)
+    // 短暂停顿、实际播放进度、声音从哪里出
 
     private var lastAt = 0L
     private var lastPosition = 0L
@@ -64,7 +62,7 @@ internal class Diagnostics(context: Context, private val exo: ExoPlayer, private
 
     private val probe = object : Runnable {
         override fun run() {
-            if (detail && exo.isPlaying) measure() else lastAt = 0L
+            if (PlayLog.enabled && exo.isPlaying) measure() else lastAt = 0L
             handler.postDelayed(this, 200)
         }
     }
@@ -108,7 +106,7 @@ internal class Diagnostics(context: Context, private val exo: ExoPlayer, private
     private var output = ""
 
     private fun logOutput() {
-        if (!detail) return
+        if (!PlayLog.enabled) return
         val devices = if (Build.VERSION.SDK_INT >= 33) audio.getAudioDevicesForAttributes(
             AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build()
         ) else audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).toList()
@@ -310,7 +308,7 @@ internal class Diagnostics(context: Context, private val exo: ExoPlayer, private
 
     override fun onDroppedVideoFrames(eventTime: AnalyticsListener.EventTime, droppedFrames: Int, elapsedMs: Long) {
         dropped += droppedFrames
-        if (droppedFrames >= if (detail) 3 else 10) PlayLog.add("丢帧 $droppedFrames（${tenths(elapsedMs)} 秒内）")
+        if (droppedFrames >= 3) PlayLog.add("丢帧 $droppedFrames（${tenths(elapsedMs)} 秒内）")
     }
 
     override fun onAudioUnderrun(
