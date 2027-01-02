@@ -318,7 +318,7 @@ fun PlayerScreen(
                                 }
                                 Column(
                                     Modifier.align(Alignment.TopStart).fillMaxWidth()
-                                        .background(Brush.verticalGradient(listOf(Color(0xA6000000), Color.Transparent)))
+                                        .background(Brush.verticalGradient(listOf(Color(0x66000000), Color.Transparent)))
                                 ) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         title()
@@ -339,7 +339,7 @@ fun PlayerScreen(
                             }
                             Row(
                                 Modifier.align(Alignment.BottomStart).fillMaxWidth()
-                                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xA6000000)))),
+                                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0x66000000)))),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 IconButton(onClick = { togglePlay(); touched++ }) {
@@ -618,7 +618,7 @@ private fun InfoPanel(ui: PlayerUi, player: LivePlayer, modifier: Modifier, onCl
         "服务器" to stats.host
     ).filter { it.second.isNotEmpty() }
     Column(
-        modifier.clip(RoundedCornerShape(12.dp)).background(Color(0xCC000000))
+        modifier.clip(RoundedCornerShape(12.dp)).background(VideoScrim)
             .clickable(onClickLabel = "关闭播放信息", onClick = onClose)
             .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
@@ -631,7 +631,7 @@ private fun InfoPanel(ui: PlayerUi, player: LivePlayer, modifier: Modifier, onCl
                 overflow = TextOverflow.Ellipsis
             )
         }
-        Text("点这里关闭", color = Color.Gray, style = MaterialTheme.typography.labelSmall)
+        Text("点这里关闭", color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
     }
 }
 

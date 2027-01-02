@@ -1,5 +1,7 @@
 package com.nlhaiuy.nlive.ui
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -47,8 +49,7 @@ fun HistoryGrid(
         cards = history.map { (entry, item) ->
             val now = status.rooms[entry]
             val label = parseEntry(entry)?.first?.name.orEmpty() + when {
-                now == null -> ""
-                now.isLive -> " · 直播中"
+                now == null || now.isLive -> ""
                 else -> " · 未开播"
             }
             // 在播时显示现在的封面和标题，下播后仍是看过时的样子
@@ -115,7 +116,7 @@ internal fun rememberFollowRooms(
     return FollowStatus(rooms, loading)
 }
 
-/** 四个平台合并显示，开播的排在前面。 */
+/** 四个平台合并显示，按是否开播分开看。 */
 @Composable
 fun FollowGrid(
     entries: List<String>,
@@ -125,27 +126,29 @@ fun FollowGrid(
     onMore: (String) -> Unit,
     modifier: Modifier = Modifier,
     state: LazyGridState = rememberLazyGridState(),
-    onLoaded: () -> Unit = {}
+    onLoaded: () -> Unit = {},
+    offline: Boolean = false,
+    onCounts: (Int, Int) -> Unit = { _, _ -> }
 ) {
     val status = rememberFollowRooms(entries, refreshKey, onLoaded)
     val rooms = status.rooms
 
     val context = LocalContext.current
     val cached = remember { FollowCache(context).load() }
-    val cards = entries.mapNotNull { entry ->
+    // 还在查的房间不知道开没开播，查完之前两边都不放
+    val known = entries.filter { rooms[it] != null || !status.loading }
+    val live = known.count { rooms[it]?.isLive == true }
+    SideEffect { if (!status.loading || live > 0) onCounts(live, known.size - live) }
+    val cards = known.mapNotNull { entry ->
         val (platform, id) = parseEntry(entry) ?: return@mapNotNull null
         val room = rooms[entry]
-        val state = when {
-            room == null && status.loading -> " · 查询中"
-            room == null -> " · 查询失败"
-            room.isLive -> " · 直播中"
-            else -> " · 未开播"
-        }
+        if ((room?.isLive == true) == offline) return@mapNotNull null
+        val state = if (room == null) " · 查询失败" else ""
         Card(entry, room ?: cached[entry] ?: Room(id, id, "", false), platform.name + state)
     }.filter { card ->
         query.isBlank() || listOf(card.room.anchor, card.room.title, card.key, card.label)
             .any { it.contains(query.trim(), ignoreCase = true) }
-    }.sortedByDescending { it.room.isLive }
+    }
 
     // 网格默认跟着原来第一张卡片走，重新排序后会跟到下面去；这里让它留在原来的位置
     val order = cards.map { it.key }
@@ -160,8 +163,17 @@ fun FollowGrid(
         previous.addAll(order)
     }
 
-    if (cards.isEmpty()) Box(modifier, contentAlignment = Alignment.Center) {
-        Text("没有匹配的关注", color = MaterialTheme.colorScheme.onSurfaceVariant)
+    // 空的时候也要能下拉刷新
+    if (cards.isEmpty()) Box(modifier.verticalScroll(rememberScrollState()), contentAlignment = Alignment.Center) {
+        Text(
+            when {
+                query.isNotBlank() -> "没有匹配的关注"
+                status.loading -> "查询中…"
+                offline -> "关注的主播都在播"
+                else -> "现在没有人在播"
+            },
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     } else RoomGrid(
         cards = cards,
         onOpen = { card -> parseEntry(card.key)?.let { onOpen(it.first, it.second) } },

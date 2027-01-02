@@ -2,6 +2,9 @@
 
 package com.nlhaiuy.nlive
 
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.ui.res.painterResource
+import androidx.compose.material.icons.automirrored.filled.List
 import com.nlhaiuy.nlive.platform.DANMAKU_CONNECTED
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -215,6 +218,9 @@ class MainActivity : ComponentActivity() {
         val historyStore = remember { History(this) }
         var history by remember { mutableStateOf(historyStore.load()) }
         var showHistory by remember { mutableStateOf(false) }
+        var showOffline by remember { mutableStateOf(false) }
+        var followCounts by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+        val offlineGrid = rememberLazyGridState()
         val listings = remember { mutableMapOf<String, Listing>() }
         fun listing(tab: Int, platform: LivePlatform) = listings.getOrPut("$tab:${platform.key}") { Listing() }
         val list = listing(tab, platform)
@@ -626,7 +632,7 @@ class MainActivity : ComponentActivity() {
         /** 再点一次当前页：先回到顶部，已经在顶部就刷新。 */
         fun reselect() {
             val grid = when (tab) {
-                0 -> if (showHistory) historyGrid else followGrid
+                0 -> if (showHistory) historyGrid else if (showOffline) offlineGrid else followGrid
                 1, 2 -> list.grid
                 else -> return
             }
@@ -878,9 +884,15 @@ class MainActivity : ComponentActivity() {
                         when (tab) {
                             0 -> Choices(
                                 options = listOf(false, true),
-                                selected = { it == showHistory },
-                                label = { if (it) "历史" else "关注" },
-                                onSelect = { showHistory = it }
+                                selected = { !showHistory && it == showOffline },
+                                label = { offline ->
+                                    val count = followCounts?.takeIf { follows.isNotEmpty() }?.let { if (offline) it.second else it.first }
+                                    (if (offline) "未开播" else "直播中") + count?.let { " $it" }.orEmpty()
+                                },
+                                onSelect = {
+                                    showOffline = it
+                                    showHistory = false
+                                }
                             )
                             1, 2 -> Choices(
                                 options = orderedPlatforms(settings.platformOrder),
@@ -902,10 +914,22 @@ class MainActivity : ComponentActivity() {
                                     if (finding) "关闭查找" else "在关注中查找"
                                 )
                             }
-                            if (groups.keys.any { it in follows }) TextButton(onClick = { managing = true }) { Text("分组") }
+                            if (groups.keys.any { it in follows }) IconButton(onClick = { managing = true }) {
+                                Icon(Icons.AutoMirrored.Filled.List, "管理分组")
+                            }
                         }
                         if (tab == 0 && showHistory && history.isNotEmpty()) {
                             TextButton(onClick = { clearing = true }) { Text("清空") }
+                        }
+                        if (tab == 0) IconButton(onClick = {
+                            showHistory = !showHistory
+                            finding = false
+                            followQueryState.clearText()
+                        }) {
+                            Icon(
+                                painterResource(R.drawable.ic_clock), "观看历史",
+                                tint = if (showHistory) MaterialTheme.colorScheme.primary else LocalContentColor.current
+                            )
                         }
                         if (tab == 1 && platform.hasCategories) TextButton(onClick = { showCategories = true }) { Text("分区") }
                     }
@@ -1011,6 +1035,7 @@ class MainActivity : ComponentActivity() {
                 }
 
                 if (tab == 0) {
+                    BackHandler(enabled = showHistory) { showHistory = false }
                     BackHandler(enabled = finding) {
                         finding = false
                         followQueryState.clearText()
@@ -1066,7 +1091,9 @@ class MainActivity : ComponentActivity() {
                         query = if (finding) followQuery else "",
                         onOpen = { target, id -> load(target, id) },
                         onMore = { menuFor = it },
-                        state = followGrid,
+                        state = if (showOffline) offlineGrid else followGrid,
+                        offline = showOffline,
+                        onCounts = { live, off -> followCounts = live to off },
                         onLoaded = { pullingFollows = false },
                         modifier = Modifier.fillMaxSize()
                     )
@@ -1129,7 +1156,7 @@ class MainActivity : ComponentActivity() {
                     RoomGrid(
                         cards = list.results.map {
                             val followed = "${platform.key}:${it.id}" in follows
-                            Card(it.id, it, if (followed) "已关注" else if (it.isLive) "" else "未开播")
+                            Card(it.id, it, if (it.isLive) "" else "未开播", followed)
                         },
                         onOpen = { load(platform, it.room.id) },
                         state = list.grid,

@@ -1,1 +1,1 @@
-python3 ci/layout.py "$PWD/new.apk"
+python3 ci/lists.py "$PWD/new.apk"
