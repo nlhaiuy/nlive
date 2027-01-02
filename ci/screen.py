@@ -8,17 +8,10 @@ def flag(step):
     texts = [t for n in nodes() for t in re.findall(r' text="(主播未开播|已停止|重试|[^"]*失败[^"]*)"', n)]
     print(f"BG screen-on {step}: {on} audio={audio()} 画面提示={texts}", flush=True)
 
+LINK = "https://www.douyu.com/288016"
 open_room()
-time.sleep(10)
-flag("playing")
-sh("input keyevent KEYCODE_MEDIA_PAUSE"); time.sleep(5)
-flag("paused")
-sh("input keyevent KEYCODE_MEDIA_PLAY"); time.sleep(15)
-flag("resumed")
-sh("svc wifi disable; svc data disable"); time.sleep(150)
-flag("network lost")
-sh("svc wifi enable; svc data enable"); time.sleep(10)
-for link in ["https://www.douyu.com/288016", "https://live.bilibili.com/5440", "https://live.bilibili.com/1", "https://www.huya.com/lck"]:
-    LINK = link
-    open_room()
-    flag("room " + link)
+for i in range(4):
+    flag(f"288016 #{i}")
+    picture(f"room{i}")
+    time.sleep(30)
+dump_log("288016")
