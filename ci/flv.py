@@ -68,6 +68,14 @@ def capture(label, url, seconds, out):
             return bits[at:at+3] == "111" and len(bits) - at - 3 < 8
         fill = [i for i in range(len(raw)) if pure_fill(raw[i][1])]
         lines.append(f"{label} pure_fill_frames={len(fill)} all_are_the_same_ts_ones={[i+1 for i in fill] == dup} audio_minus_fill={(len(raw)-len(fill)-1)*frame:.3f}s ts_span={(raw[-1][0]-raw[0][0])/1000:.3f}s payload_start={raw[fill[0]][1][:40].hex() if fill else None}")
+        texts = []
+        for i in fill:
+            bits = "".join(f"{x:08b}" for x in raw[i][1])[15:]
+            data = bytes(int(bits[k:k+8], 2) for k in range(0, len(bits) - 7, 8))
+            texts.append(data)
+        uniq = list(dict.fromkeys(texts))
+        lines.append(f"{label} distinct_packets={len(uniq)} of {len(texts)}")
+        for d in uniq[:3]: lines.append(f"{label} packet {d.hex()} TEXT {d.decode('latin1')!r}")
         out.extend(lines)
     except Exception as e:
         out.append(f"{label}: failed {type(e).__name__} {e}")
@@ -83,7 +91,7 @@ for rate, cdn in want:
         d = play(rate, cdn)
         url = d["rtmp_url"] + "/" + d["rtmp_live"].replace("&amp;", "&")
         out = []; results.append(out)
-        t = threading.Thread(target=capture, args=(f"[rate{rate} {cdn} {urllib.parse.urlparse(url).hostname}]", url, 70, out)); t.start(); jobs.append(t)
+        t = threading.Thread(target=capture, args=(f"[rate{rate} {cdn} {urllib.parse.urlparse(url).hostname}]", url, 20, out)); t.start(); jobs.append(t)
     except Exception as e:
         print("BG play failed", rate, cdn, e)
 for t in jobs: t.join()
