@@ -1,6 +1,6 @@
 """放几个关注和分组，按 360dp 宽截关注页。"""
 exec(open("ci/layout.py").read().split('LINK = "https://live.bilibili.com/21144080"\nopen_room')[0].split('sh("wm density 480")')[0])
-sh("wm density 480")
+sh("wm density 440")
 prefs = ('<?xml version="1.0" encoding="utf-8" standalone="yes" ?><map>'
          '<string name="follows">douyu:9999,bili:21144080,douyu:288016,bili:5440,bili:1,douyu:6979222</string>'
          '<string name="groups">{"douyu:9999":"游戏"}</string>'
