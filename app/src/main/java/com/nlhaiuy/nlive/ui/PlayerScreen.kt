@@ -206,16 +206,18 @@ fun PlayerScreen(
                 )
             }
             // 画面放在屏幕上部偏中的位置；竖画面本身高，不再下移
-            Box(Modifier.fillMaxWidth().height(if (ui.tall) 44.dp else 72.dp).padding(horizontal = 16.dp)) {
-                Column {
-                    Text(
-                        ui.meta?.title.orEmpty(),
-                        style = MaterialTheme.typography.bodyMedium,
-                        maxLines = if (ui.tall) 1 else 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if (ui.info != null) InfoLine(ui, player) { infoOpen = !infoOpen }
-                }
+            Column(
+                Modifier.fillMaxWidth().height(if (ui.tall) 28.dp else 72.dp).padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.Center
+            ) {
+                Text(
+                    ui.meta?.title.orEmpty(),
+                    style = if (ui.tall) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.titleMedium,
+                    maxLines = if (ui.tall) 1 else 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                // 两行标题时放不下间距
+                if (!ui.tall) LiveDetails(ui)
             }
         }
         Box(
@@ -281,7 +283,7 @@ fun PlayerScreen(
                                 // 竖屏全屏放不下一行，按钮换到第二行
                                 val wide = LocalConfiguration.current.screenWidthDp >= 600
                                 val title: @Composable RowScope.() -> Unit = {
-                                    VideoIconButton(onClick = actions.fullscreen) {
+                                    IconButton(onClick = actions.fullscreen) {
                                         Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回", tint = Color.White)
                                     }
                                     Text(
@@ -294,7 +296,7 @@ fun PlayerScreen(
                                 }
                                 val tools: @Composable RowScope.() -> Unit = {
                                     VideoText("换台") { switching = true; controls = false }
-                                    VideoIconButton(onClick = follow) {
+                                    IconButton(onClick = follow) {
                                         Icon(
                                             if (ui.followed) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
                                             if (ui.followed) "已关注" else "关注",
@@ -307,12 +309,11 @@ fun PlayerScreen(
                                         icon = R.drawable.ic_timer.takeIf { ui.sleepMinutes == 0 }
                                     ) { menuOpen = it }
                                     VideoButton(R.drawable.ic_pip, "小窗", actions.pip)
-                                    VideoIconButton(onClick = { panel = true; controls = false }) {
+                                    IconButton(onClick = { panel = true; controls = false }) {
                                         Icon(Icons.Filled.Settings, "设置", tint = Color.White)
                                     }
                                     RoomMenu(
-                                        ui.platform, ui.roomId, { videoView }, { logOpen = true }, { infoOpen = true },
-                                        round = true
+                                        ui.platform, ui.roomId, { videoView }, { logOpen = true }, { infoOpen = true }
                                     ) { menuOpen = it }
                                 }
                                 Column(
@@ -337,14 +338,15 @@ fun PlayerScreen(
                                 ) { Icon(painterResource(R.drawable.ic_lock_open), "锁定", tint = Color.White) }
                             }
                             Row(
-                                Modifier.align(Alignment.BottomStart).fillMaxWidth(),
+                                Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xA6000000)))),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                VideoIconButton(onClick = { togglePlay(); touched++ }) {
+                                IconButton(onClick = { togglePlay(); touched++ }) {
                                     if (paused) Icon(Icons.Filled.PlayArrow, "播放", tint = Color.White)
                                     else Icon(painterResource(R.drawable.ic_pause), "暂停", tint = Color.White)
                                 }
-                                VideoIconButton(onClick = actions.reload) {
+                                IconButton(onClick = actions.reload) {
                                     Icon(Icons.Filled.Refresh, "刷新", tint = Color.White)
                                 }
                                 if (ui.full && ui.platform.hasDanmaku) VideoButton(
@@ -378,7 +380,7 @@ fun PlayerScreen(
                     androidx.compose.animation.AnimatedVisibility(
                         controls && !locked && ui.platform.hasDanmaku, enter = fadeIn(), exit = fadeOut()
                     ) {
-                        VideoButton(
+                        FloatingVideoButton(
                             if (ui.danmakuOn) R.drawable.ic_danmaku else R.drawable.ic_danmaku_off,
                             if (ui.danmakuOn) "弹幕开" else "弹幕关"
                         ) {
@@ -386,7 +388,7 @@ fun PlayerScreen(
                             touched++
                         }
                     }
-                    VideoButton(R.drawable.ic_fullscreen, "全屏", actions.fullscreen)
+                    FloatingVideoButton(R.drawable.ic_fullscreen, "全屏", actions.fullscreen)
                 }
 
                 if (infoOpen) InfoPanel(
@@ -600,26 +602,6 @@ private fun qualityName(ui: PlayerUi) = ui.info?.let { info ->
     info.qualities.firstOrNull { it.id == info.current }?.name
 }.orEmpty()
 
-/** 标题下面的一行摘要，点一下看详情。 */
-@Composable
-private fun InfoLine(ui: PlayerUi, player: LivePlayer, onClick: () -> Unit) {
-    val stats = stats(player)
-    val parts = listOf(
-        qualityName(ui),
-        if (player.lineCount > 1) "线路${ui.line + 1}" else "",
-        stats.size,
-        stats.speed
-    ).filter { it.isNotEmpty() && it != "未知" }
-    Text(
-        parts.joinToString(" · ") + "  详情 ›",
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.clickable(onClick = onClick).padding(vertical = 2.dp)
-    )
-}
-
 @Composable
 private fun InfoPanel(ui: PlayerUi, player: LivePlayer, modifier: Modifier, onClose: () -> Unit) {
     val stats = stats(player)
@@ -693,11 +675,7 @@ private fun TopBar(ui: PlayerUi, onBack: () -> Unit, onFollow: () -> Unit, menu:
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Detail(null, ui.platform.name)
-                ui.meta?.viewers?.ifEmpty { null }?.let { Detail(R.drawable.ic_hot to "人气", it) }
-                liveFor(ui.meta?.startedAt ?: 0)?.let { Detail(R.drawable.ic_clock to "已播", it) }
-            }
+            if (ui.tall) LiveDetails(ui)
         }
         IconButton(onClick = onFollow) {
             Icon(
@@ -710,7 +688,17 @@ private fun TopBar(ui: PlayerUi, onBack: () -> Unit, onFollow: () -> Unit, menu:
     }
 }
 
-/** 主播名下面的一项：小图标加数值。 */
+/** 平台、人气、已播时长。 */
+@Composable
+private fun LiveDetails(ui: PlayerUi) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Detail(null, ui.platform.name)
+        ui.meta?.viewers?.ifEmpty { null }?.let { Detail(R.drawable.ic_hot to "人气", it) }
+        liveFor(ui.meta?.startedAt ?: 0)?.let { Detail(R.drawable.ic_clock to "已播", it) }
+    }
+}
+
+/** 一项数据：小图标加数值。 */
 @Composable
 private fun Detail(icon: Pair<Int, String>?, text: String) {
     val color = MaterialTheme.colorScheme.onSurfaceVariant
