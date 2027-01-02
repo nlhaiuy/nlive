@@ -1,5 +1,10 @@
 package com.nlhaiuy.nlive.player
 
+import android.os.Build
+import android.media.AudioManager
+import android.media.AudioDeviceInfo
+import android.media.AudioDeviceCallback
+import android.media.AudioAttributes
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
@@ -46,6 +51,97 @@ internal class Diagnostics(context: Context, private val exo: ExoPlayer, private
     var dropped = 0
         private set
 
+    // 详细记录：短暂停顿、实际播放进度、声音从哪里出
+    private val prefs = context.getSharedPreferences("live", Context.MODE_PRIVATE)
+    private val detail get() = prefs.getBoolean("detail_log", true)
+
+    private var lastAt = 0L
+    private var lastPosition = 0L
+    private var wall = 0L // 这一段里连续播放的时间
+    private var advanced = 0L // 这一段里播放进度走了多少
+    private var lost = 0L // 正在发生的停顿累计
+    private var hiccups = 0
+
+    private val probe = object : Runnable {
+        override fun run() {
+            if (detail && exo.isPlaying) measure() else lastAt = 0L
+            handler.postDelayed(this, 200)
+        }
+    }
+
+    /** 缓冲状态不会变化的短停顿，只能从播放进度走得比时钟慢看出来。 */
+    private fun measure() {
+        val now = SystemClock.elapsedRealtime()
+        val position = exo.currentPosition
+        val step = now - lastAt
+        val moved = position - lastPosition
+        val fresh = lastAt == 0L || moved < 0 // 刚开始播，或换了线路进度归零
+        lastAt = now
+        lastPosition = position
+        if (fresh) {
+            wall = 0L
+            advanced = 0L
+            lost = 0L
+            hiccups = 0
+            return
+        }
+        wall += step
+        advanced += moved
+        if (step - moved > 80) {
+            lost += step - moved
+        } else if (lost > 0) {
+            if (lost >= 150) {
+                hiccups++
+                PlayLog.add("短暂停顿 $lost 毫秒，${health()}")
+            }
+            lost = 0L
+        }
+        if (wall >= 30_000) {
+            PlayLog.add("这 ${tenths(wall)} 秒实际播放 ${tenths(advanced)} 秒，短暂停顿 $hiccups 次")
+            wall = 0L
+            advanced = 0L
+            hiccups = 0
+        }
+    }
+
+    private val audio = context.getSystemService(AudioManager::class.java)
+    private var output = ""
+
+    private fun logOutput() {
+        if (!detail) return
+        val devices = if (Build.VERSION.SDK_INT >= 33) audio.getAudioDevicesForAttributes(
+            AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build()
+        ) else audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).toList()
+        val bluetooth = devices.firstOrNull {
+            it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || Build.VERSION.SDK_INT >= 31 &&
+                (it.type == AudioDeviceInfo.TYPE_BLE_HEADSET || it.type == AudioDeviceInfo.TYPE_BLE_SPEAKER)
+        }
+        val wired = devices.any {
+            it.type == AudioDeviceInfo.TYPE_WIRED_HEADSET || it.type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES ||
+                it.type == AudioDeviceInfo.TYPE_USB_HEADSET
+        }
+        val name = when {
+            bluetooth != null -> "蓝牙（${bluetooth.productName}）"
+            wired -> "有线耳机"
+            else -> "手机外放"
+        }
+        if (name != output) {
+            output = name
+            PlayLog.add("声音输出：$name")
+        }
+    }
+
+    private val devices = object : AudioDeviceCallback() {
+        // 切换输出要一小会儿才生效
+        override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>) {
+            handler.postDelayed(::logOutput, 500)
+        }
+
+        override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>) {
+            handler.postDelayed(::logOutput, 500)
+        }
+    }
+
     private val tick = object : Runnable {
         override fun run() {
             samples.addLast(SystemClock.elapsedRealtime() to bytes.get())
@@ -81,19 +177,28 @@ internal class Diagnostics(context: Context, private val exo: ExoPlayer, private
         exo.addAnalyticsListener(this)
         runCatching { connectivity.registerDefaultNetworkCallback(watcher) }
         handler.post(tick)
+        handler.post(probe)
+        audio.registerAudioDeviceCallback(devices, handler)
     }
 
     fun release() {
         finish()
         handler.removeCallbacks(tick)
+        handler.removeCallbacks(probe)
+        audio.unregisterAudioDeviceCallback(devices)
         runCatching { connectivity.unregisterNetworkCallback(watcher) }
     }
 
     /** 开始连一条线路。 */
     fun open(url: String, line: Int, count: Int) {
-        if (since == 0L) since = SystemClock.elapsedRealtime()
+        if (since == 0L) {
+            since = SystemClock.elapsedRealtime()
+            output = ""
+            logOutput()
+        }
         opened = SystemClock.elapsedRealtime()
         played = false
+        lastAt = 0L
         val path = url.substringBefore('?')
         val kind = when {
             path.endsWith(".m3u8") -> "HLS"
@@ -205,7 +310,7 @@ internal class Diagnostics(context: Context, private val exo: ExoPlayer, private
 
     override fun onDroppedVideoFrames(eventTime: AnalyticsListener.EventTime, droppedFrames: Int, elapsedMs: Long) {
         dropped += droppedFrames
-        if (droppedFrames >= 10) PlayLog.add("丢帧 $droppedFrames（${tenths(elapsedMs)} 秒内）")
+        if (droppedFrames >= if (detail) 3 else 10) PlayLog.add("丢帧 $droppedFrames（${tenths(elapsedMs)} 秒内）")
     }
 
     override fun onAudioUnderrun(
@@ -215,6 +320,10 @@ internal class Diagnostics(context: Context, private val exo: ExoPlayer, private
         elapsedSinceLastFeedMs: Long
     ) {
         PlayLog.add("声音供应不上（断续）")
+    }
+
+    override fun onAudioSinkError(eventTime: AnalyticsListener.EventTime, audioSinkError: Exception) {
+        PlayLog.add("声音输出出错：${audioSinkError.message}")
     }
 
     override fun onTransferInitializing(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean) = Unit
