@@ -2,6 +2,9 @@
 
 package com.nlhaiuy.nlive.ui
 
+import androidx.compose.foundation.shape.RoundedCornerShape
+import com.nlhaiuy.nlive.player.PlayStats
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -37,12 +40,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -84,7 +84,8 @@ data class PlayerUi(
     val config: DanmakuConfig,
     val videoFit: Int,
     val doubleTapPause: Boolean,
-    val chatSize: Int
+    val chatSize: Int,
+    val danmakuLost: Boolean
 )
 
 /** 播放页的操作。 */
@@ -102,9 +103,10 @@ class PlayerActions(
 )
 
 private const val CUSTOM = -1
-private val sleepChoices = listOf(0, 15, 30, 60, 90, 120, 180, CUSTOM)
+/** 没在定时的时候不用列“取消”。 */
+private fun sleepChoices(active: Boolean) = listOfNotNull(0.takeIf { active }, 15, 30, 60, CUSTOM)
 private fun sleepLabel(minutes: Int) = when (minutes) {
-    0 -> "不定时"
+    0 -> "取消定时"
     CUSTOM -> "自定义…"
     else -> "$minutes 分钟后关闭"
 }
@@ -133,6 +135,7 @@ fun PlayerScreen(
     var unfollowing by remember { mutableStateOf(false) }
     val follow = { if (ui.followed) unfollowing = true else actions.follow() }
     var logOpen by remember { mutableStateOf(false) }
+    var infoOpen by remember { mutableStateOf(false) } // 画面上的播放信息
     var picked by remember { mutableStateOf<Danmaku?>(null) } // 长按选中的弹幕
     val tabs = rememberPagerState { 3 }
     val scope = rememberCoroutineScope()
@@ -187,18 +190,21 @@ fun PlayerScreen(
         if (!ui.full && !ui.inPip) {
             TopBar(ui, actions.back, follow) {
                 RoomMenu(
-                    ui.platform, ui.roomId, { videoView }, { logOpen = true },
+                    ui.platform, ui.roomId, { videoView }, { logOpen = true }, { infoOpen = true },
                     tint = MaterialTheme.colorScheme.onSurface
                 )
             }
             // 画面放在屏幕上部偏中的位置；竖画面本身高，不再下移
-            Box(Modifier.fillMaxWidth().height(if (ui.tall) 28.dp else 72.dp).padding(horizontal = 16.dp)) {
-                Text(
-                    ui.meta?.title.orEmpty(),
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = if (ui.tall) 1 else 2,
-                    overflow = TextOverflow.Ellipsis
-                )
+            Box(Modifier.fillMaxWidth().height(if (ui.tall) 44.dp else 72.dp).padding(horizontal = 16.dp)) {
+                Column {
+                    Text(
+                        ui.meta?.title.orEmpty(),
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = if (ui.tall) 1 else 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (ui.info != null) InfoLine(ui, player) { infoOpen = !infoOpen }
+                }
             }
         }
         Box(
@@ -260,38 +266,47 @@ fun PlayerScreen(
                                 modifier = Modifier.align(Alignment.CenterStart).padding(16.dp)
                             ) { Icon(Icons.Filled.Lock, contentDescription = "解锁") }
                         } else {
-                            if (ui.full) Row(
-                                Modifier.align(Alignment.TopStart).fillMaxWidth()
-                                    .background(Brush.verticalGradient(listOf(Color(0xA6000000), Color.Transparent))),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                IconButton(onClick = actions.fullscreen) {
-                                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回", tint = Color.White)
-                                }
-                                Text(
-                                    ui.meta?.let { "${it.title} · ${it.anchor}" }.orEmpty(),
-                                    color = Color.White,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                TextButton(onClick = { switching = true; controls = false }) {
-                                    Text("换台", color = Color.White)
-                                }
-                                IconButton(onClick = follow) {
-                                    Icon(
-                                        if (ui.followed) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                                        "关注",
-                                        tint = Color.White
+                            if (ui.full) {
+                                // 竖屏全屏放不下一行，按钮换到第二行
+                                val wide = LocalConfiguration.current.screenWidthDp >= 600
+                                val title: @Composable RowScope.() -> Unit = {
+                                    IconButton(onClick = actions.fullscreen) {
+                                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回", tint = Color.White)
+                                    }
+                                    Text(
+                                        ui.meta?.let { "${it.title} · ${it.anchor}" }.orEmpty(),
+                                        color = Color.White,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
                                     )
                                 }
-                                VideoMenu(
-                                    if (ui.sleepMinutes == 0) "定时" else "剩${ui.sleepLeft}分",
-                                    sleepChoices, ::sleepLabel, ::sleep
-                                ) { menuOpen = it }
-                                RoomMenu(ui.platform, ui.roomId, { videoView }, { logOpen = true }) { menuOpen = it }
-                                IconButton(onClick = { panel = true; controls = false }) {
-                                    Icon(Icons.Filled.Settings, "设置", tint = Color.White)
+                                val tools: @Composable RowScope.() -> Unit = {
+                                    VideoText("换台") { switching = true; controls = false }
+                                    VideoText(if (ui.followed) "已关注" else "关注", follow)
+                                    VideoMenu(
+                                        if (ui.sleepMinutes == 0) "定时" else "剩${ui.sleepLeft}分",
+                                        sleepChoices(ui.sleepMinutes > 0), ::sleepLabel, ::sleep
+                                    ) { menuOpen = it }
+                                    VideoText("小窗", actions.pip)
+                                    VideoText("设置") { panel = true; controls = false }
+                                    RoomMenu(
+                                        ui.platform, ui.roomId, { videoView }, { logOpen = true }, { infoOpen = true }
+                                    ) { menuOpen = it }
+                                }
+                                Column(
+                                    Modifier.align(Alignment.TopStart).fillMaxWidth()
+                                        .background(Brush.verticalGradient(listOf(Color(0xA6000000), Color.Transparent)))
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        title()
+                                        if (wide) tools()
+                                    }
+                                    if (!wide) Row(
+                                        Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.End,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) { tools() }
                                 }
                             }
                             if (ui.full) {
@@ -299,9 +314,6 @@ fun PlayerScreen(
                                     onClick = { locked = true },
                                     modifier = Modifier.align(Alignment.CenterStart).padding(16.dp)
                                 ) { Icon(painterResource(R.drawable.ic_lock_open), "锁定") }
-                                Box(Modifier.align(Alignment.CenterEnd).padding(16.dp)) {
-                                    VideoButton(R.drawable.ic_pip, "小窗", actions.pip)
-                                }
                             }
                             Row(
                                 Modifier.align(Alignment.BottomStart).fillMaxWidth()
@@ -315,9 +327,7 @@ fun PlayerScreen(
                                 IconButton(onClick = actions.reload) {
                                     Icon(Icons.Filled.Refresh, "刷新", tint = Color.White)
                                 }
-                                if (ui.full && ui.platform.hasDanmaku) TextButton(onClick = actions.danmaku) {
-                                    Text(if (ui.danmakuOn) "弹 开" else "弹 关", color = Color.White)
-                                }
+                                if (ui.full && ui.platform.hasDanmaku) VideoText(if (ui.danmakuOn) "弹幕开" else "弹幕关", actions.danmaku)
                                 Spacer(Modifier.weight(1f))
                                 if (ui.full) ui.info?.let { info ->
                                     VideoMenu(
@@ -342,17 +352,28 @@ fun PlayerScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     val round = Modifier.size(40.dp).background(Color(0x80000000), CircleShape)
-                    if (ui.platform.hasDanmaku) IconButton(onClick = actions.danmaku, modifier = round) {
+                    if (ui.platform.hasDanmaku) Box(
+                        Modifier.height(40.dp).clip(CircleShape).background(Color(0x80000000))
+                            .clickable(onClick = actions.danmaku).padding(horizontal = 12.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
                         Text(
-                            "弹",
-                            color = if (ui.danmakuOn) MaterialTheme.colorScheme.inversePrimary else Color.Gray,
-                            style = MaterialTheme.typography.titleMedium
+                            if (ui.danmakuOn) "弹幕开" else "弹幕关",
+                            color = if (ui.danmakuOn) Color.White else Color.Gray,
+                            style = MaterialTheme.typography.labelLarge
                         )
                     }
                     IconButton(onClick = actions.fullscreen, modifier = round) {
                         Icon(painterResource(R.drawable.ic_fullscreen), "全屏", tint = Color.White)
                     }
                 }
+
+                if (infoOpen) InfoPanel(
+                    ui, player,
+                    Modifier.align(Alignment.TopStart)
+                        .then(if (ui.full) Modifier.displayCutoutPadding().padding(start = 16.dp, top = 104.dp)
+                        else Modifier.padding(8.dp))
+                ) { infoOpen = false }
 
                 // 全屏时设置从右侧滑出
                 androidx.compose.animation.AnimatedVisibility(
@@ -385,12 +406,24 @@ fun PlayerScreen(
             // 左右滑动切换三栏
             HorizontalPager(tabs, Modifier.weight(1f).fillMaxWidth()) { page ->
                 when (page) {
-                    0 -> ChatList(
-                        chat,
-                        if (ui.platform.hasDanmaku) "还没有弹幕" else "${ui.platform.name}暂不支持弹幕",
-                        ui.chatSize,
-                        onLongPress = { picked = it }
-                    )
+                    0 -> Column(Modifier.fillMaxSize()) {
+                        if (ui.danmakuLost) Text(
+                            "弹幕没连上，正在重试…",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.fillMaxWidth()
+                                .background(MaterialTheme.colorScheme.errorContainer)
+                                .padding(horizontal = 16.dp, vertical = 6.dp)
+                        )
+                        Box(Modifier.weight(1f)) {
+                            ChatList(
+                                chat,
+                                if (ui.platform.hasDanmaku) "还没有弹幕" else "${ui.platform.name}暂不支持弹幕",
+                                ui.chatSize,
+                                onLongPress = { picked = it }
+                            )
+                        }
+                    }
                     1 -> ChatList(superChats, "暂无醒目留言", ui.chatSize, onLongPress = { picked = it })
                     else -> LiveFollows(follows, actions.open)
                 }
@@ -406,13 +439,9 @@ fun PlayerScreen(
                 }
                 var sleepOpen by remember { mutableStateOf(false) }
                 Box {
-                    IconButton(onClick = { sleepOpen = true }, modifier = Modifier.size(40.dp)) {
-                        BadgedBox(badge = { if (ui.sleepMinutes > 0) Badge { Text("${ui.sleepLeft}") } }) {
-                            Icon(painterResource(R.drawable.ic_timer), "定时关闭")
-                        }
-                    }
+                    BarText(if (ui.sleepMinutes == 0) "定时" else "剩${ui.sleepLeft}分") { sleepOpen = true }
                     DropdownMenu(expanded = sleepOpen, onDismissRequest = { sleepOpen = false }) {
-                        sleepChoices.forEach {
+                        sleepChoices(ui.sleepMinutes > 0).forEach {
                             DropdownMenuItem(
                                 text = { Text((if (it == ui.sleepMinutes) "✓ " else "") + sleepLabel(it)) },
                                 onClick = {
@@ -423,10 +452,8 @@ fun PlayerScreen(
                         }
                     }
                 }
-                IconButton(onClick = actions.pip, modifier = Modifier.size(40.dp)) { Icon(painterResource(R.drawable.ic_pip), "小窗") }
-                IconButton(onClick = { panel = true }, modifier = Modifier.size(40.dp)) {
-                    Icon(Icons.Filled.Settings, "清晰度和弹幕设置")
-                }
+                BarText("小窗", actions.pip)
+                BarText("设置") { panel = true }
             }
         }
     }
@@ -518,6 +545,83 @@ private fun PageTab(title: String, selected: Boolean, onClick: () -> Unit) {
             .selectable(selected, onClick = onClick, role = Role.Tab)
             .padding(horizontal = 10.dp, vertical = 9.dp)
     )
+}
+
+@Composable
+private fun BarText(text: String, onClick: () -> Unit) {
+    TextButton(onClick = onClick, contentPadding = PaddingValues(horizontal = 8.dp)) {
+        Text(text, maxLines = 1, softWrap = false)
+    }
+}
+
+/** 实时信息，每秒刷新。 */
+@Composable
+private fun stats(player: LivePlayer): PlayStats {
+    var value by remember { mutableStateOf(player.stats()) }
+    LaunchedEffect(player) {
+        while (true) {
+            value = player.stats()
+            delay(1000)
+        }
+    }
+    return value
+}
+
+private fun qualityName(ui: PlayerUi) = ui.info?.let { info ->
+    info.qualities.firstOrNull { it.id == info.current }?.name
+}.orEmpty()
+
+/** 标题下面的一行摘要，点一下看详情。 */
+@Composable
+private fun InfoLine(ui: PlayerUi, player: LivePlayer, onClick: () -> Unit) {
+    val stats = stats(player)
+    val parts = listOf(
+        qualityName(ui),
+        if (player.lineCount > 1) "线路${ui.line + 1}" else "",
+        stats.size,
+        stats.speed
+    ).filter { it.isNotEmpty() && it != "未知" }
+    Text(
+        parts.joinToString(" · ") + "  详情 ›",
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.clickable(onClick = onClick).padding(vertical = 2.dp)
+    )
+}
+
+@Composable
+private fun InfoPanel(ui: PlayerUi, player: LivePlayer, modifier: Modifier, onClose: () -> Unit) {
+    val stats = stats(player)
+    val lines = listOf(
+        "清晰度" to qualityName(ui),
+        "线路" to if (player.lineCount > 0) "${ui.line + 1}/${player.lineCount} ${stats.format}" else "",
+        "画面" to listOf(stats.size, if (stats.fps > 0) "${stats.fps}帧" else "", stats.video)
+            .filter { it.isNotEmpty() }.joinToString(" "),
+        "声音" to stats.audio,
+        "下载" to stats.speed,
+        "缓冲" to "%.1f 秒".format(stats.buffered),
+        "丢帧" to "${stats.dropped}",
+        "解码器" to stats.decoder,
+        "服务器" to stats.host
+    ).filter { it.second.isNotEmpty() }
+    Column(
+        modifier.clip(RoundedCornerShape(12.dp)).background(Color(0xCC000000))
+            .clickable(onClickLabel = "关闭播放信息", onClick = onClose)
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+    ) {
+        lines.forEach { (name, value) ->
+            Text(
+                "$name  $value",
+                color = Color.White,
+                style = MaterialTheme.typography.labelSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Text("点这里关闭", color = Color.Gray, style = MaterialTheme.typography.labelSmall)
+    }
 }
 
 @Composable

@@ -88,6 +88,14 @@ fun VideoButton(icon: Int, description: String, onClick: () -> Unit) {
     }
 }
 
+/** 视频上的文字按钮。 */
+@Composable
+fun VideoText(text: String, onClick: () -> Unit) {
+    TextButton(onClick = onClick, contentPadding = PaddingValues(horizontal = 8.dp)) {
+        Text(text, color = Color.White, maxLines = 1, softWrap = false)
+    }
+}
+
 /** 视频上的下拉菜单按钮。 */
 @Composable
 fun <T> VideoMenu(

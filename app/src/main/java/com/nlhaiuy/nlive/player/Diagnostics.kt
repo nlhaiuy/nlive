@@ -36,12 +36,15 @@ internal class Diagnostics(context: Context, private val exo: ExoPlayer, private
     private var played = false // 这次连接已经出过画面或声音
     private var stalledAt = 0L
     private var lastError = ""
+    var decoder = ""
+        private set
 
     // 一次观看（直到换房间或停止）的合计
     private var since = 0L
     private var stalls = 0
     private var stalledFor = 0L
-    private var dropped = 0
+    var dropped = 0
+        private set
 
     private val tick = object : Runnable {
         override fun run() {
@@ -116,7 +119,7 @@ internal class Diagnostics(context: Context, private val exo: ExoPlayer, private
 
     private fun tenths(ms: Long) = "%.1f".format(ms / 1000f)
 
-    private fun speed(): String {
+    fun speed(): String {
         val (time, total) = samples.firstOrNull() ?: return "未知"
         val elapsed = SystemClock.elapsedRealtime() - time
         if (elapsed <= 0) return "未知"
@@ -187,6 +190,7 @@ internal class Diagnostics(context: Context, private val exo: ExoPlayer, private
         initializedTimestampMs: Long,
         initializationDurationMs: Long
     ) {
+        decoder = decoderName
         PlayLog.add("视频解码器 $decoderName")
     }
 

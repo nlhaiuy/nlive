@@ -17,6 +17,19 @@ import androidx.media3.session.MediaSession
 import com.nlhaiuy.nlive.log.PlayLog
 import com.nlhaiuy.nlive.platform.Stream
 
+class PlayStats(
+    val size: String,
+    val fps: Int,
+    val video: String,
+    val audio: String,
+    val speed: String,
+    val buffered: Float,
+    val dropped: Int,
+    val decoder: String,
+    val format: String,
+    val host: String
+)
+
 /** 播放一组线路，当前线路出错时自动换下一条。 */
 @OptIn(UnstableApi::class)
 class LivePlayer(context: Context, private val onGiveUp: () -> Unit) {
@@ -62,6 +75,30 @@ class LivePlayer(context: Context, private val onGiveUp: () -> Unit) {
 
     init {
         http.setTransferListener(diagnostics)
+    }
+
+    /** 播放页显示的实时信息。 */
+    fun stats(): PlayStats {
+        val video = exo.videoFormat
+        val audio = exo.audioFormat
+        val url = currentUrl?.let(android.net.Uri::parse)
+        val path = url?.path.orEmpty()
+        return PlayStats(
+            size = exo.videoSize.let { if (it.width > 0) "${it.width}×${it.height}" else "" },
+            fps = video?.frameRate?.takeIf { it > 0 }?.toInt() ?: 0,
+            video = video?.codecs ?: video?.sampleMimeType?.substringAfter('/').orEmpty(),
+            audio = audio?.let { "${it.sampleRate / 1000}kHz ${it.channelCount}声道" }.orEmpty(),
+            speed = diagnostics.speed(),
+            buffered = exo.totalBufferedDuration / 1000f,
+            dropped = diagnostics.dropped,
+            decoder = diagnostics.decoder,
+            format = when {
+                path.endsWith(".m3u8") -> "HLS"
+                path.endsWith(".flv") -> "FLV"
+                else -> ""
+            },
+            host = url?.host.orEmpty()
+        )
     }
 
     fun select(line: Int) {

@@ -3,6 +3,9 @@ package com.nlhaiuy.nlive.platform
 import kotlinx.coroutines.flow.Flow
 import java.util.Locale
 
+/** 弹幕连上时发出的信号，只用来更新状态，不显示。 */
+val DANMAKU_CONNECTED get() = Danmaku("", "弹幕已连接")
+
 /** color 为 0xRRGGBB，0 表示默认颜色。 */
 data class Danmaku(val user: String, val text: String, val price: Int = 0, val color: Int = 0)
 

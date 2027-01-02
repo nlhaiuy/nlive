@@ -63,6 +63,7 @@ fun RoomMenu(
     roomId: String,
     videoView: () -> PlayerView?,
     onLog: () -> Unit,
+    onInfo: () -> Unit,
     tint: Color = Color.White,
     onOpenChange: (Boolean) -> Unit = {}
 ) {
@@ -87,6 +88,7 @@ fun RoomMenu(
                     action()
                 }
             )
+            item("播放信息", onInfo)
             item("截图") { screenshot(context, videoView()) }
             item("分享直播间") {
                 val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, url)

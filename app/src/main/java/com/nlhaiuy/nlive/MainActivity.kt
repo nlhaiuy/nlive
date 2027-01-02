@@ -2,6 +2,7 @@
 
 package com.nlhaiuy.nlive
 
+import com.nlhaiuy.nlive.platform.DANMAKU_CONNECTED
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -276,19 +277,34 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        var danmakuLost by remember { mutableStateOf(false) }
         LaunchedEffect(current, playing, background) {
             danmakuView.clear()
             chat.clear()
             superChats.clear()
+            danmakuLost = false
             if (playing.isEmpty() || !current.hasDanmaku) return@LaunchedEffect
             lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                var connected = false
+                // 连不上才提醒；画面上每次断开只飘一条
+                fun lost() {
+                    if (!danmakuLost && danmakuOn && !inPip) danmakuView.add("弹幕没连上，重试中…")
+                    danmakuLost = true
+                }
+                launch {
+                    delay(12_000)
+                    if (!connected) lost()
+                }
                 current.danmaku(playing)
                     .retryWhen { _, _ ->
-                        danmakuView.add("弹幕重连中…")
+                        lost()
                         delay(5000)
                         true
                     }
                     .collect {
+                        connected = true
+                        danmakuLost = false
+                        if (it == DANMAKU_CONNECTED) return@collect
                         if (it.price == 0 && config.blocks(it.text)) return@collect
                         if (chat.size >= 100) chat.removeAt(0)
                         val item = ChatItem(nextId++, it)
@@ -353,9 +369,24 @@ class MainActivity : ComponentActivity() {
             PlaybackService.set(this@MainActivity, background && watching && playing.isNotEmpty())
         }
 
-        // 只在播放页保持屏幕常亮，浏览列表时照常息屏
-        LaunchedEffect(playerOpen) {
-            if (playerOpen) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        // 只有画面在播（含缓冲）才保持常亮；未开播、暂停、出错时照常息屏
+        var playingNow by remember { mutableStateOf(false) }
+        DisposableEffect(player) {
+            fun check() {
+                val state = player.exo.playbackState
+                playingNow = player.exo.playWhenReady &&
+                    (state == Player.STATE_READY || state == Player.STATE_BUFFERING)
+            }
+            val listener = object : Player.Listener {
+                override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) = check()
+                override fun onPlaybackStateChanged(playbackState: Int) = check()
+            }
+            check()
+            player.exo.addListener(listener)
+            onDispose { player.exo.removeListener(listener) }
+        }
+        LaunchedEffect(playerOpen, playingNow) {
+            if (playerOpen && playingNow) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
 
@@ -682,7 +713,8 @@ class MainActivity : ComponentActivity() {
                     config = config,
                     videoFit = settings.videoFit,
                     doubleTapPause = settings.doubleTapPause,
-                    chatSize = settings.chatSize
+                    chatSize = settings.chatSize,
+                    danmakuLost = danmakuLost
                 ),
                 actions = PlayerActions(
                     back = { closePlayer() },
