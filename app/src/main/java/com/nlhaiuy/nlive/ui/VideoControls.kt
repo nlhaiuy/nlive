@@ -71,7 +71,7 @@ fun VideoGestures(onTap: () -> Unit, onDoubleTap: () -> Unit, modifier: Modifier
     ) {
         if (label.isNotEmpty()) Column(
             Modifier.align(Alignment.Center)
-                .background(Color(0xB3000000), RoundedCornerShape(16.dp))
+                .background(VideoScrim, RoundedCornerShape(16.dp))
                 .padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {

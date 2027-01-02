@@ -2,6 +2,10 @@
 
 package com.nlhaiuy.nlive.ui
 
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.filled.Favorite
+import com.nlhaiuy.nlive.R
+import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.draw.clip
@@ -28,7 +32,7 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.nlhaiuy.nlive.platform.Room
 
-data class Card(val key: String, val room: Room, val label: String)
+data class Card(val key: String, val room: Room, val label: String, val followed: Boolean = false)
 
 /** 封面卡片网格。传入 onMore 时标题旁显示操作按钮，长按卡片同样触发。 */
 @Composable
@@ -69,54 +73,47 @@ fun RoomGrid(
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
                     )
-                    if (card.room.viewers.isNotEmpty()) Surface(
-                        color = Color(0x99000000),
-                        contentColor = Color.White,
-                        shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier.align(Alignment.TopEnd).padding(6.dp)
-                    ) {
-                        Text(
-                            "人气 ${card.room.viewers}",
-                            style = MaterialTheme.typography.labelSmall,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                        )
+                    if (card.room.viewers.isNotEmpty()) CoverTag(Modifier.align(Alignment.TopEnd)) {
+                        Icon(painterResource(R.drawable.ic_hot), "人气", Modifier.padding(end = 3.dp).size(12.dp))
+                        Text(card.room.viewers, style = MaterialTheme.typography.labelSmall)
                     }
-                    if (card.label.isNotEmpty()) Surface(
-                        color = if (card.room.isLive) MaterialTheme.colorScheme.primary else Color(0x99000000),
-                        contentColor = if (card.room.isLive) MaterialTheme.colorScheme.onPrimary else Color.White,
-                        shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier.align(Alignment.BottomStart).padding(6.dp)
-                    ) {
-                        Text(
-                            card.label,
-                            style = MaterialTheme.typography.labelSmall,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                        )
+                    if (card.followed) CoverTag(Modifier.align(Alignment.TopStart)) {
+                        Icon(Icons.Filled.Favorite, "已关注", Modifier.size(12.dp))
+                    }
+                    if (card.label.isNotEmpty()) CoverTag(Modifier.align(Alignment.BottomStart)) {
+                        Text(card.label, style = MaterialTheme.typography.labelSmall)
                     }
                 }
-                // 标题单独占一行，头像和主播名放下面，窄卡片上标题才显示得全
-                Text(
-                    card.room.title.ifEmpty { card.room.anchor },
-                    style = MaterialTheme.typography.titleSmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(start = 10.dp, end = 10.dp, top = 8.dp)
-                )
+                // 头像占标题和主播名两行
                 Row(
-                    Modifier.height(36.dp).padding(bottom = 4.dp),
+                    Modifier.padding(start = 8.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Avatar(card.room, 24.dp, Modifier.padding(start = 10.dp))
-                    Text(
-                        card.room.anchor.ifEmpty { card.room.id },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f).padding(horizontal = 8.dp)
-                    )
-                    if (onMore != null) IconButton(onClick = { onMore(card) }, modifier = Modifier.size(32.dp)) {
-                        Icon(moreIcon, contentDescription = "操作", Modifier.size(18.dp))
+                    Avatar(card.room, 36.dp)
+                    Column(Modifier.weight(1f).padding(start = 8.dp)) {
+                        Text(
+                            card.room.title.ifEmpty { card.room.anchor },
+                            style = MaterialTheme.typography.titleSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Row(Modifier.height(20.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                card.room.anchor.ifEmpty { card.room.id },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            // 只占一行高，点击范围仍会自动放大
+                            if (onMore != null) Icon(
+                                moreIcon,
+                                contentDescription = "操作",
+                                modifier = Modifier.clickable { onMore(card) }.padding(horizontal = 4.dp).size(18.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
             }
@@ -126,5 +123,22 @@ fun RoomGrid(
             if (onLoadMore != null) LaunchedEffect(cards.size) { onLoadMore() }
             Box(Modifier.fillMaxWidth().height(56.dp), contentAlignment = Alignment.Center) { LoadingIndicator() }
         }
+    }
+}
+
+/** 封面上的小标签。 */
+@Composable
+private fun CoverTag(modifier: Modifier, content: @Composable RowScope.() -> Unit) {
+    Surface(
+        color = VideoScrim,
+        contentColor = Color.White,
+        shape = RoundedCornerShape(8.dp),
+        modifier = modifier.padding(6.dp)
+    ) {
+        Row(
+            Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            content = content
+        )
     }
 }
