@@ -1,5 +1,6 @@
 package com.nlhaiuy.nlive.ui
 
+import android.content.Context
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
@@ -19,7 +20,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.nlhaiuy.nlive.log.PlayLog
 
-private val problems = listOf("卡顿", "出错", "丢帧", "断续", "换线", "闪退", "断开", "结束", "小结", "界面停顿", "失败")
+private val problems = listOf("卡顿", "出错", "丢帧", "断续", "换线", "闪退", "断开", "结束", "小结", "界面停顿", "失败", "短暂停顿")
 
 /** 查看、分享播放日志。用对话框显示，直播间里打开时不打断播放。 */
 @Composable
@@ -27,6 +28,8 @@ fun LogDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
     var lines by remember { mutableStateOf(PlayLog.read()) }
     var onlyProblems by remember { mutableStateOf(false) }
+    val prefs = remember { context.getSharedPreferences("live", Context.MODE_PRIVATE) }
+    var detail by remember { mutableStateOf(prefs.getBoolean("detail_log", true)) }
     val shown = if (onlyProblems) lines.filter { line -> problems.any { it in line } } else lines
     val list = rememberLazyListState()
     LaunchedEffect(shown.size) { if (shown.isNotEmpty()) list.scrollToItem(shown.lastIndex) }
@@ -62,6 +65,20 @@ fun LogDialog(onDismiss: () -> Unit) {
                         PlayLog.clear()
                         lines = emptyList()
                     }) { Text("清空") }
+                }
+                Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text("详细记录", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            "记下短暂停顿、实际播放进度和声音输出设备",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(detail, {
+                        detail = it
+                        prefs.edit().putBoolean("detail_log", it).apply()
+                    })
                 }
                 Text(
                     "卡顿时下载速度接近 0，多半是网络或线路问题，换条线路试试；速度正常却丢帧多，多半是解码吃力，降一档清晰度。",

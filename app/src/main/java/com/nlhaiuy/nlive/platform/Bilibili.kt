@@ -132,7 +132,6 @@ object Bilibili : LivePlatform {
         try {
             quickRoom(roomId)
         } catch (e: Exception) {
-            android.util.Log.e("NLPROBE", "h5 $roomId $e")
             // 单请求的接口偶尔被风控（-352），退回分三次查
             plainRoom(roomId)
         }
