@@ -1156,7 +1156,7 @@ class MainActivity : ComponentActivity() {
                     RoomGrid(
                         cards = list.results.map {
                             val followed = "${platform.key}:${it.id}" in follows
-                            Card(it.id, it, if (it.isLive) "" else "未开播", followed)
+                            Card(it.id, it, "", followed, status = if (it.isLive) "" else "未开播")
                         },
                         onOpen = { load(platform, it.room.id) },
                         state = list.grid,
