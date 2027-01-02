@@ -206,7 +206,7 @@ fun PlayerScreen(
                 )
             }
             // 画面放在屏幕上部偏中的位置；竖画面本身高，不再下移
-            Box(Modifier.fillMaxWidth().height(if (ui.tall) 44.dp else 72.dp).padding(horizontal = 16.dp)) {
+            Box(Modifier.fillMaxWidth().height(if (ui.tall) 28.dp else 72.dp).padding(horizontal = 16.dp)) {
                 Column {
                     Text(
                         ui.meta?.title.orEmpty(),
@@ -214,7 +214,6 @@ fun PlayerScreen(
                         maxLines = if (ui.tall) 1 else 2,
                         overflow = TextOverflow.Ellipsis
                     )
-                    if (ui.info != null) InfoLine(ui, player) { infoOpen = !infoOpen }
                 }
             }
         }
@@ -599,26 +598,6 @@ private fun stats(player: LivePlayer): PlayStats {
 private fun qualityName(ui: PlayerUi) = ui.info?.let { info ->
     info.qualities.firstOrNull { it.id == info.current }?.name
 }.orEmpty()
-
-/** 标题下面的一行摘要，点一下看详情。 */
-@Composable
-private fun InfoLine(ui: PlayerUi, player: LivePlayer, onClick: () -> Unit) {
-    val stats = stats(player)
-    val parts = listOf(
-        qualityName(ui),
-        if (player.lineCount > 1) "线路${ui.line + 1}" else "",
-        stats.size,
-        stats.speed
-    ).filter { it.isNotEmpty() && it != "未知" }
-    Text(
-        parts.joinToString(" · ") + "  详情 ›",
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.clickable(onClick = onClick).padding(vertical = 2.dp)
-    )
-}
 
 @Composable
 private fun InfoPanel(ui: PlayerUi, player: LivePlayer, modifier: Modifier, onClose: () -> Unit) {
