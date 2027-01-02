@@ -272,16 +272,16 @@ fun PlayerScreen(
                 androidx.compose.animation.AnimatedVisibility(controls, Modifier.fillMaxSize(), enter = fadeIn(), exit = fadeOut()) {
                     Box(Modifier.fillMaxSize().then(if (ui.full) Modifier.displayCutoutPadding() else Modifier)) {
                         if (locked) {
-                            FilledTonalIconButton(
+                            VideoIconButton(
                                 onClick = { locked = false },
                                 modifier = Modifier.align(Alignment.CenterStart).padding(16.dp)
-                            ) { Icon(Icons.Filled.Lock, contentDescription = "解锁") }
+                            ) { Icon(Icons.Filled.Lock, contentDescription = "解锁", tint = Color.White) }
                         } else {
                             if (ui.full) {
                                 // 竖屏全屏放不下一行，按钮换到第二行
                                 val wide = LocalConfiguration.current.screenWidthDp >= 600
                                 val title: @Composable RowScope.() -> Unit = {
-                                    IconButton(onClick = actions.fullscreen) {
+                                    VideoIconButton(onClick = actions.fullscreen) {
                                         Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回", tint = Color.White)
                                     }
                                     Text(
@@ -294,7 +294,7 @@ fun PlayerScreen(
                                 }
                                 val tools: @Composable RowScope.() -> Unit = {
                                     VideoText("换台") { switching = true; controls = false }
-                                    IconButton(onClick = follow) {
+                                    VideoIconButton(onClick = follow) {
                                         Icon(
                                             if (ui.followed) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
                                             if (ui.followed) "已关注" else "关注",
@@ -307,11 +307,12 @@ fun PlayerScreen(
                                         icon = R.drawable.ic_timer.takeIf { ui.sleepMinutes == 0 }
                                     ) { menuOpen = it }
                                     VideoButton(R.drawable.ic_pip, "小窗", actions.pip)
-                                    IconButton(onClick = { panel = true; controls = false }) {
+                                    VideoIconButton(onClick = { panel = true; controls = false }) {
                                         Icon(Icons.Filled.Settings, "设置", tint = Color.White)
                                     }
                                     RoomMenu(
-                                        ui.platform, ui.roomId, { videoView }, { logOpen = true }, { infoOpen = true }
+                                        ui.platform, ui.roomId, { videoView }, { logOpen = true }, { infoOpen = true },
+                                        round = true
                                     ) { menuOpen = it }
                                 }
                                 Column(
@@ -330,21 +331,20 @@ fun PlayerScreen(
                                 }
                             }
                             if (ui.full) {
-                                FilledTonalIconButton(
+                                VideoIconButton(
                                     onClick = { locked = true },
                                     modifier = Modifier.align(Alignment.CenterStart).padding(16.dp)
-                                ) { Icon(painterResource(R.drawable.ic_lock_open), "锁定") }
+                                ) { Icon(painterResource(R.drawable.ic_lock_open), "锁定", tint = Color.White) }
                             }
                             Row(
-                                Modifier.align(Alignment.BottomStart).fillMaxWidth()
-                                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xA6000000)))),
+                                Modifier.align(Alignment.BottomStart).fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                IconButton(onClick = { togglePlay(); touched++ }) {
+                                VideoIconButton(onClick = { togglePlay(); touched++ }) {
                                     if (paused) Icon(Icons.Filled.PlayArrow, "播放", tint = Color.White)
                                     else Icon(painterResource(R.drawable.ic_pause), "暂停", tint = Color.White)
                                 }
-                                IconButton(onClick = actions.reload) {
+                                VideoIconButton(onClick = actions.reload) {
                                     Icon(Icons.Filled.Refresh, "刷新", tint = Color.White)
                                 }
                                 if (ui.full && ui.platform.hasDanmaku) VideoButton(
@@ -372,20 +372,21 @@ fun PlayerScreen(
                 }
 
                 if (!ui.full) Row(
-                    Modifier.align(Alignment.BottomEnd).padding(8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    Modifier.align(Alignment.BottomEnd).padding(end = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    val round = Modifier.size(40.dp).background(Color(0x80000000), CircleShape)
-                    if (ui.platform.hasDanmaku) IconButton(onClick = actions.danmaku, modifier = round) {
-                        Icon(
-                            painterResource(if (ui.danmakuOn) R.drawable.ic_danmaku else R.drawable.ic_danmaku_off),
-                            if (ui.danmakuOn) "弹幕开" else "弹幕关",
-                            tint = Color.White
-                        )
+                    androidx.compose.animation.AnimatedVisibility(
+                        controls && !locked && ui.platform.hasDanmaku, enter = fadeIn(), exit = fadeOut()
+                    ) {
+                        VideoButton(
+                            if (ui.danmakuOn) R.drawable.ic_danmaku else R.drawable.ic_danmaku_off,
+                            if (ui.danmakuOn) "弹幕开" else "弹幕关"
+                        ) {
+                            actions.danmaku()
+                            touched++
+                        }
                     }
-                    IconButton(onClick = actions.fullscreen, modifier = round) {
-                        Icon(painterResource(R.drawable.ic_fullscreen), "全屏", tint = Color.White)
-                    }
+                    VideoButton(R.drawable.ic_fullscreen, "全屏", actions.fullscreen)
                 }
 
                 if (infoOpen) InfoPanel(

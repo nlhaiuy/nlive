@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -80,19 +81,37 @@ fun VideoGestures(onTap: () -> Unit, onDoubleTap: () -> Unit, modifier: Modifier
     }
 }
 
+/** 画面上按钮背后的半透明底色。 */
+val VideoScrim = Color(0x99202124)
+
+/** 视频上的圆形按钮：底色小一圈，点击范围仍是 48dp。 */
+@Composable
+fun VideoIconButton(onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    IconButton(onClick = onClick, modifier = modifier) {
+        Box(Modifier.size(34.dp).background(VideoScrim, CircleShape), contentAlignment = Alignment.Center) {
+            content()
+        }
+    }
+}
+
 /** 视频上的图标按钮。 */
 @Composable
 fun VideoButton(icon: Int, description: String, onClick: () -> Unit) {
-    IconButton(onClick = onClick) {
-        Icon(painterResource(icon), contentDescription = description, tint = Color.White)
+    VideoIconButton(onClick) {
+        Icon(painterResource(icon), contentDescription = description, modifier = Modifier.size(20.dp), tint = Color.White)
     }
 }
 
 /** 视频上的文字按钮。 */
 @Composable
 fun VideoText(text: String, onClick: () -> Unit) {
-    TextButton(onClick = onClick, contentPadding = PaddingValues(horizontal = 8.dp)) {
-        Text(text, color = Color.White, maxLines = 1, softWrap = false)
+    TextButton(
+        onClick = onClick,
+        modifier = Modifier.padding(horizontal = 4.dp).height(34.dp),
+        colors = ButtonDefaults.textButtonColors(containerColor = VideoScrim, contentColor = Color.White),
+        contentPadding = PaddingValues(horizontal = 12.dp)
+    ) {
+        Text(text, maxLines = 1, softWrap = false)
     }
 }
 
@@ -115,7 +134,7 @@ fun <T> VideoMenu(
     DisposableEffect(Unit) { onDispose { onOpenChange(false) } }
     Box {
         if (icon != null) VideoButton(icon, text) { set(true) }
-        else TextButton(onClick = { set(true) }) { Text("$text ▾", color = Color.White, maxLines = 1) }
+        else VideoText("$text ▾") { set(true) }
         DropdownMenu(expanded = open, onDismissRequest = { set(false) }) {
             options.forEach { option ->
                 DropdownMenuItem(

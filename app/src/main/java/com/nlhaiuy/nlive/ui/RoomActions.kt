@@ -65,6 +65,7 @@ fun RoomMenu(
     onLog: () -> Unit,
     onInfo: () -> Unit,
     tint: Color = Color.White,
+    round: Boolean = false,
     onOpenChange: (Boolean) -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -78,7 +79,8 @@ fun RoomMenu(
     DisposableEffect(Unit) { onDispose { onOpenChange(false) } }
 
     Box {
-        IconButton(onClick = { set(true) }) { Icon(Icons.Filled.MoreVert, "更多", tint = tint) }
+        if (round) VideoIconButton({ set(true) }) { Icon(Icons.Filled.MoreVert, "更多", tint = tint) }
+        else IconButton(onClick = { set(true) }) { Icon(Icons.Filled.MoreVert, "更多", tint = tint) }
         DropdownMenu(expanded = open, onDismissRequest = { set(false) }) {
             @Composable
             fun item(text: String, action: () -> Unit) = DropdownMenuItem(
