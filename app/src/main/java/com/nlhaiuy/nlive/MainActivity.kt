@@ -2,6 +2,10 @@
 
 package com.nlhaiuy.nlive
 
+import kotlinx.coroutines.flow.drop
+import com.nlhaiuy.nlive.ui.rememberFollowRooms
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.ui.res.painterResource
 import androidx.compose.material.icons.automirrored.filled.List
@@ -218,7 +222,8 @@ class MainActivity : ComponentActivity() {
         val historyStore = remember { History(this) }
         var history by remember { mutableStateOf(historyStore.load()) }
         var showHistory by remember { mutableStateOf(false) }
-        var showOffline by remember { mutableStateOf(false) }
+        val followPager = rememberPagerState { 2 } // 直播中、未开播
+        val showOffline = followPager.currentPage == 1
         var followCounts by remember { mutableStateOf<Pair<Int, Int>?>(null) }
         val offlineGrid = rememberLazyGridState()
         val listings = remember { mutableMapOf<String, Listing>() }
@@ -630,6 +635,17 @@ class MainActivity : ComponentActivity() {
         }
 
         /** 再点一次当前页：先回到顶部，已经在顶部就刷新。 */
+        // 推荐和搜索左右滑换平台
+        val ordered = orderedPlatforms(settings.platformOrder)
+        val platformPager = rememberPagerState(ordered.indexOf(platform).coerceAtLeast(0)) { ordered.size }
+        LaunchedEffect(tab, ordered) {
+            if (tab != 1 && tab != 2) return@LaunchedEffect
+            platformPager.scrollToPage(ordered.indexOf(platform).coerceAtLeast(0))
+            snapshotFlow { platformPager.settledPage }.drop(1).collect {
+                if (ordered[it] != platform) select(tab, ordered[it])
+            }
+        }
+
         fun reselect() {
             val grid = when (tab) {
                 0 -> if (showHistory) historyGrid else if (showOffline) offlineGrid else followGrid
@@ -890,15 +906,17 @@ class MainActivity : ComponentActivity() {
                                     (if (offline) "未开播" else "直播中") + count?.let { " $it" }.orEmpty()
                                 },
                                 onSelect = {
-                                    showOffline = it
                                     showHistory = false
+                                    scope.launch { followPager.animateScrollToPage(if (it) 1 else 0) }
                                 }
                             )
                             1, 2 -> Choices(
-                                options = orderedPlatforms(settings.platformOrder),
+                                options = ordered,
                                 selected = { it == platform },
                                 label = { it.name },
-                                onSelect = { select(tab, it) }
+                                onSelect = {
+                                    scope.launch { platformPager.animateScrollToPage(ordered.indexOf(it)) }
+                                }
                             )
                             else -> Text("设置")
                         }
@@ -1077,26 +1095,31 @@ class MainActivity : ComponentActivity() {
                         onRemove = { forgetting = it },
                         state = historyGrid,
                         modifier = Modifier.weight(1f)
-                    ) else PullToRefreshBox(
-                        isRefreshing = pullingFollows,
-                        onRefresh = {
-                            pullingFollows = true
-                            refresh++
-                        },
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        FollowGrid(
-                        entries = follows.filter { groupFilter.isEmpty() || groups[it] == groupFilter },
-                        refreshKey = refresh,
-                        query = if (finding) followQuery else "",
-                        onOpen = { target, id -> load(target, id) },
-                        onMore = { menuFor = it },
-                        state = if (showOffline) offlineGrid else followGrid,
-                        offline = showOffline,
-                        onCounts = { live, off -> followCounts = live to off },
-                        onLoaded = { pullingFollows = false },
-                        modifier = Modifier.fillMaxSize()
-                    )
+                    ) else {
+                        val shown = follows.filter { groupFilter.isEmpty() || groups[it] == groupFilter }
+                        val status = rememberFollowRooms(shown, refresh, onLoaded = { pullingFollows = false })
+                        PullToRefreshBox(
+                            isRefreshing = pullingFollows,
+                            onRefresh = {
+                                pullingFollows = true
+                                refresh++
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            HorizontalPager(followPager, Modifier.fillMaxSize()) { page ->
+                                FollowGrid(
+                                    entries = shown,
+                                    status = status,
+                                    query = if (finding) followQuery else "",
+                                    onOpen = { target, id -> load(target, id) },
+                                    onMore = { menuFor = it },
+                                    state = if (page == 1) offlineGrid else followGrid,
+                                    offline = page == 1,
+                                    onCounts = { live, off -> followCounts = live to off },
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                        }
                     }
                 } else if (tab == 3) {
                     SettingsPage(
@@ -1139,42 +1162,48 @@ class MainActivity : ComponentActivity() {
                             modifier = Modifier.padding(horizontal = 16.dp)
                         )
                     }
-                    if (list.message == "加载中…" && list.results.isEmpty()) {
-                        LoadingIndicator(Modifier.align(Alignment.CenterHorizontally))
-                    } else if (list.message.isNotEmpty() && list.message != "加载中…") {
-                        Text(list.message, Modifier.padding(12.dp))
-                        if (list.message != "没有结果") TextButton(
-                            onClick = { fetchPage(list, list.failedPage) },
-                            modifier = Modifier.padding(horizontal = 12.dp)
-                        ) { Text("重试") }
-                    }
-                    PullToRefreshBox(
-                        isRefreshing = list.refreshing,
-                        onRefresh = { if (list.loader != null) reload(list) },
-                        modifier = Modifier.weight(1f)
-                    ) {
-                    RoomGrid(
-                        cards = list.results.map {
-                            val followed = "${platform.key}:${it.id}" in follows
-                            Card(it.id, it, "", followed, status = if (it.isLive) "" else "未开播")
-                        },
-                        onOpen = { load(platform, it.room.id) },
-                        state = list.grid,
-                        loadingMore = list.message == "加载中…" && !list.refreshing,
-                        // 长按直接关注；已经关注的打开操作菜单
-                        onLongPress = {
-                            val entry = "${platform.key}:${it.room.id}"
-                            if (entry in follows) menuFor = entry else {
-                                follows = followStore.toggle(entry)
-                                val name = it.room.anchor.ifEmpty { it.room.id }
-                                Toast.makeText(this@MainActivity, "已关注 $name", Toast.LENGTH_SHORT).show()
+                    HorizontalPager(platformPager, Modifier.weight(1f)) { page ->
+                        val source = ordered[page]
+                        val list = listing(tab, source)
+                        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.Start) {
+                            if (list.results.isEmpty() && (list.message == "加载中…" || tab == 1 && list.message.isEmpty())) {
+                                LoadingIndicator(Modifier.align(Alignment.CenterHorizontally))
+                            } else if (list.message.isNotEmpty() && list.message != "加载中…") {
+                                Text(list.message, Modifier.padding(12.dp))
+                                if (list.message != "没有结果") TextButton(
+                                    onClick = { fetchPage(list, list.failedPage) },
+                                    modifier = Modifier.padding(horizontal = 12.dp)
+                                ) { Text("重试") }
                             }
-                        },
-                        onLoadMore = if (list.hasMore && list.message.isEmpty()) {
-                            { fetchPage(list, list.page + 1) }
-                        } else null,
-                        modifier = Modifier.fillMaxSize()
-                    )
+                            PullToRefreshBox(
+                                isRefreshing = list.refreshing,
+                                onRefresh = { if (list.loader != null) reload(list) },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                            RoomGrid(
+                                cards = list.results.map {
+                                    val followed = "${source.key}:${it.id}" in follows
+                                    Card(it.id, it, "", followed, status = if (it.isLive) "" else "未开播")
+                                },
+                                onOpen = { load(source, it.room.id) },
+                                state = list.grid,
+                                loadingMore = list.message == "加载中…" && !list.refreshing,
+                                // 长按直接关注；已经关注的打开操作菜单
+                                onLongPress = {
+                                    val entry = "${source.key}:${it.room.id}"
+                                    if (entry in follows) menuFor = entry else {
+                                        follows = followStore.toggle(entry)
+                                        val name = it.room.anchor.ifEmpty { it.room.id }
+                                        Toast.makeText(this@MainActivity, "已关注 $name", Toast.LENGTH_SHORT).show()
+                                    }
+                                },
+                                onLoadMore = if (list.hasMore && list.message.isEmpty()) {
+                                    { fetchPage(list, list.page + 1) }
+                                } else null,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                            }
+                        }
                     }
                 }
             }

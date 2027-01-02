@@ -114,21 +114,19 @@ internal fun rememberFollowRooms(
     return FollowStatus(rooms, loading)
 }
 
-/** 四个平台合并显示，按是否开播分开看。 */
+/** 四个平台合并显示，按是否开播分开看。开播状态由外面查好传进来，两页共用。 */
 @Composable
-fun FollowGrid(
+internal fun FollowGrid(
     entries: List<String>,
-    refreshKey: Int,
+    status: FollowStatus,
     query: String,
     onOpen: (LivePlatform, String) -> Unit,
     onMore: (String) -> Unit,
     modifier: Modifier = Modifier,
     state: LazyGridState = rememberLazyGridState(),
-    onLoaded: () -> Unit = {},
     offline: Boolean = false,
     onCounts: (Int, Int) -> Unit = { _, _ -> }
 ) {
-    val status = rememberFollowRooms(entries, refreshKey, onLoaded)
     val rooms = status.rooms
 
     val context = LocalContext.current
