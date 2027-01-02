@@ -48,13 +48,18 @@ object Bilibili : LivePlatform {
         else -> url.replace("http://", "https://")
     }
 
+    /** 直播中的房间用直播画面截图做封面，取不到再用主播上传的封面。 */
+    private fun liveCover(item: JSONObject, frame: String = "system_cover") = image(
+        item.optString(frame).ifEmpty { item.optString("user_cover").ifEmpty { item.optString("cover") } }
+    )
+
     override suspend fun recommend(page: Int): List<Room> = withContext(Dispatchers.IO) {
         val cookie = "buvid3=${buvid()}"
         val query = signed("page=$page&page_size=30&platform=web&sort=online", cookie)
         get("/xlive/web-interface/v1/second/getListByArea?$query", cookie).optJSONArray("list").objects()
             .map {
                 Room(
-                    it.getString("roomid"), it.getString("uname"), it.getString("title"), true, image(it.optString("cover")),
+                    it.getString("roomid"), it.getString("uname"), it.getString("title"), true, liveCover(it),
                     avatar = image(it.optString("face")), viewers = popularity(it.optString("online"))
                 )
             }
@@ -67,9 +72,8 @@ object Bilibili : LivePlatform {
         ).optJSONObject("result")
         result?.optJSONArray("live_room").objects().map {
             val title = it.getString("title").replace(Regex("<[^>]*>"), "")
-            val cover = it.optString("user_cover").ifEmpty { it.optString("cover") }
             Room(
-                it.getString("roomid"), it.getString("uname"), title, true, image(cover),
+                it.getString("roomid"), it.getString("uname"), title, true, liveCover(it, "cover"),
                 avatar = image(it.optString("uface")), viewers = popularity(it.optString("online"))
             )
         }
@@ -90,9 +94,8 @@ object Bilibili : LivePlatform {
         // xlive 的 getList 会被风控拦截（-352），这里用按分区列房间的旧接口
         get("/room/v3/area/getRoomList?platform=web&parent_area_id=$parent&area_id=$area&sort_type=online&page=$page&page_size=30")
             .optJSONArray("list").objects().map {
-                val cover = it.optString("user_cover").ifEmpty { it.optString("cover") }
                 Room(
-                    it.getString("roomid"), it.getString("uname"), it.getString("title"), true, image(cover),
+                    it.getString("roomid"), it.getString("uname"), it.getString("title"), true, liveCover(it),
                     avatar = image(it.optString("face")), viewers = popularity(it.optString("online"))
                 )
             }
@@ -104,7 +107,8 @@ object Bilibili : LivePlatform {
         val master = get("/live_user/v1/Master/info?uid=${init.getLong("uid")}").getJSONObject("info")
         val live = init.getInt("live_status") == 1
         Room(
-            roomId, master.getString("uname"), info.getString("title"), live, image(info.optString("user_cover")),
+            roomId, master.getString("uname"), info.getString("title"), live,
+            if (live) liveCover(info, "keyframe") else image(info.optString("user_cover")),
             if (live) init.optLong("live_time") else 0,
             image(master.optString("face")),
             if (live) popularity(info.optString("online")) else ""
