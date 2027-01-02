@@ -130,7 +130,8 @@ object Bilibili : LivePlatform {
 
     override suspend fun room(roomId: String): Room = withContext(Dispatchers.IO) {
         // 一个请求拿全房间和主播信息，短号也能直接查
-        val data = get("/xlive/web-room/v1/index/getInfoByRoom?${signed("room_id=$roomId")}")
+        val data = try { get("/xlive/web-room/v1/index/getInfoByRoom?${signed("room_id=$roomId")}") }
+            catch (e: Exception) { android.util.Log.e("NLPROBE", "byRoom $roomId $e"); throw e }
         val info = data.getJSONObject("room_info")
         val anchor = data.getJSONObject("anchor_info").getJSONObject("base_info")
         val live = info.optInt("live_status") == 1

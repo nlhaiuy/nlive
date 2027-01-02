@@ -25,3 +25,5 @@ big("search")
 for line in adb("logcat", "-b", "crash", "-d").splitlines():
     if "nlive" in line:
         print("BG crash:", line[:200])
+for line in adb("logcat", "-d", "-s", "NLPROBE").splitlines()[-6:]:
+    print("BG err:", line[-200:])
