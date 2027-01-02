@@ -82,7 +82,7 @@ fun VideoGestures(onTap: () -> Unit, onDoubleTap: () -> Unit, modifier: Modifier
 }
 
 /** 画面上按钮背后的半透明底色。 */
-val VideoScrim = Color(0x99202124)
+val VideoScrim = Color(0x66555559)
 
 /** 视频上的圆形按钮：底色小一圈，点击范围仍是 48dp。 */
 @Composable
@@ -97,6 +97,14 @@ fun VideoIconButton(onClick: () -> Unit, modifier: Modifier = Modifier, content:
 /** 视频上的图标按钮。 */
 @Composable
 fun VideoButton(icon: Int, description: String, onClick: () -> Unit) {
+    IconButton(onClick = onClick) {
+        Icon(painterResource(icon), contentDescription = description, tint = Color.White)
+    }
+}
+
+/** 单独浮在画面上的按钮才加圆底。 */
+@Composable
+fun FloatingVideoButton(icon: Int, description: String, onClick: () -> Unit) {
     VideoIconButton(onClick) {
         Icon(painterResource(icon), contentDescription = description, modifier = Modifier.size(20.dp), tint = Color.White)
     }
@@ -105,13 +113,8 @@ fun VideoButton(icon: Int, description: String, onClick: () -> Unit) {
 /** 视频上的文字按钮。 */
 @Composable
 fun VideoText(text: String, onClick: () -> Unit) {
-    TextButton(
-        onClick = onClick,
-        modifier = Modifier.padding(horizontal = 4.dp).height(34.dp),
-        colors = ButtonDefaults.textButtonColors(containerColor = VideoScrim, contentColor = Color.White),
-        contentPadding = PaddingValues(horizontal = 12.dp)
-    ) {
-        Text(text, maxLines = 1, softWrap = false)
+    TextButton(onClick = onClick, contentPadding = PaddingValues(horizontal = 8.dp)) {
+        Text(text, color = Color.White, maxLines = 1, softWrap = false)
     }
 }
 
