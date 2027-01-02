@@ -22,7 +22,7 @@ RATES = [96000,88200,64000,48000,44100,32000,24000,22050,16000,12000,11025,8000,
 def capture(label, url, seconds, out):
     try:
         r = urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA, "Referer": "https://www.douyu.com/"}), timeout=30)
-        start = time.time(); buf = b""; pos = 13; audio = []; video = []; asc = None
+        start = time.time(); buf = b""; pos = 13; audio = []; video = []; asc = None; raw = []
         while time.time() - start < seconds:
             chunk = r.read1(65536)
             if not chunk: break
@@ -34,7 +34,7 @@ def capture(label, url, seconds, out):
                 d = buf[pos+11:pos+11+size]
                 if typ == 8 and size > 2 and d[0] >> 4 == 10:
                     if d[1] == 0: asc = d[2:]
-                    else: audio.append((now, ts))
+                    else: audio.append((now, ts)); raw.append((ts, bytes(d[2:])))
                 elif typ == 9 and size > 5 and d[1] != 0: video.append((now, ts))
                 pos += 11 + size + 4
             buf = buf[pos:]; pos = 0
@@ -53,6 +53,12 @@ def capture(label, url, seconds, out):
         vsteps = collections.Counter(b[1]-a[1] for a, b in zip(video, video[1:]))
         lines.append(f"{label} video ts steps (ms:count): {dict(vsteps.most_common(6))}")
         lines.append(f"{label} first audio ts {[t for _, t in audio[200:230]]}")
+        dup = [i for i in range(1, len(raw)) if raw[i][0] == raw[i-1][0]]
+        same = sum(1 for i in dup if raw[i][1] == raw[i-1][1])
+        anyrep = sum(1 for i in range(1, len(raw)) if raw[i][1] == raw[i-1][1])
+        gaps = collections.Counter(b - a for a, b in zip(dup, dup[1:]))
+        lines.append(f"{label} frames={len(raw)} same_ts={len(dup)} of_which_identical_bytes={same} identical_neighbours_total={anyrep} spacing={dict(gaps.most_common(5))}")
+        lines.append(f"{label} dup sizes (prev,this): {[(len(raw[i-1][1]), len(raw[i][1])) for i in dup[:10]]} head: {[(raw[i-1][1][:6].hex(), raw[i][1][:6].hex()) for i in dup[:4]]}")
         out.extend(lines)
     except Exception as e:
         out.append(f"{label}: failed {type(e).__name__} {e}")
@@ -68,7 +74,7 @@ for rate, cdn in want:
         d = play(rate, cdn)
         url = d["rtmp_url"] + "/" + d["rtmp_live"].replace("&amp;", "&")
         out = []; results.append(out)
-        t = threading.Thread(target=capture, args=(f"[rate{rate} {cdn} {urllib.parse.urlparse(url).hostname}]", url, 130, out)); t.start(); jobs.append(t)
+        t = threading.Thread(target=capture, args=(f"[rate{rate} {cdn} {urllib.parse.urlparse(url).hostname}]", url, 70, out)); t.start(); jobs.append(t)
     except Exception as e:
         print("BG play failed", rate, cdn, e)
 for t in jobs: t.join()
